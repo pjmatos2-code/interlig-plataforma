@@ -37,6 +37,16 @@ export function AppShell({
 }) {
   const caminho = usePathname();
   const [aberto, setAberto] = useState(false);
+  // menu do celular aberto: a página de trás não rola junto
+  useEffect(() => {
+    if (!aberto) return;
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = antes;
+    };
+  }, [aberto]);
+
   // menu lateral recolhido (desktop) — preferência lembrada no navegador
   const [recolhido, setRecolhido] = useState(false);
   useEffect(() => {
@@ -153,7 +163,9 @@ export function AppShell({
         {aberto && (
           <div className="fixed inset-0 z-20 lg:hidden">
             <div className="absolute inset-0 bg-black/40" onClick={() => setAberto(false)} />
-            <aside className="tema-menu absolute left-0 top-14 h-full w-64 border-r bg-background p-3">
+            {/* rola por conta própria (29/11/2026): no iPhone a gaveta passava da
+                tela e o dedo rolava a página de trás — os últimos módulos sumiam */}
+            <aside className="tema-menu absolute bottom-0 left-0 top-14 w-64 overflow-y-auto overscroll-contain border-r bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <div className="mb-4 px-3 pt-2">
                 <p className="truncate text-sm font-medium">{usuario.nome}</p>
                 <p className="truncate text-xs text-muted-foreground">{usuario.email}</p>
