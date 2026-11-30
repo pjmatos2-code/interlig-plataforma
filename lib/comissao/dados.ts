@@ -223,7 +223,23 @@ export async function comissoesDoMes(
   const coordenadorDoVendedor = new Map(
     (vendedoras ?? []).map((v) => [v.id as string, (v.coordenador_id as string | null) ?? null])
   );
-  const { contratosDaBase } = await import("@/lib/comissao/base");
+  const { contratosDaBase, ativadosNoPeriodo } = await import("@/lib/comissao/base");
+
+  // coordenação a partir de dez/2026 (decisão do gestor em 30/11): o time do
+  // coordenador é a EQUIPE (vínculo direto) + as agentes em APOIO
+  // (coordenadores_extras). Assim a agente segue na coordenação da unidade
+  // (ex.: Amanda com a Aline em Brasil Novo) e também conta para o coordenador
+  // geral. Antes de dezembro o apoio não entra (regra de 16/11).
+  const apoioPor = new Map<string, Set<string>>();
+  if (temLideranca && mes >= INICIO_META_POR_VENDAS_EQUIPE) {
+    const { data: extras } = await criarClienteAdmin().from("coordenadores_extras").select("usuario_id, vendedor_id");
+    for (const x of extras ?? []) {
+      const k = x.usuario_id as string;
+      (apoioPor.get(k) ?? apoioPor.set(k, new Set()).get(k)!).add(x.vendedor_id as string);
+    }
+  }
+  const doTime = (usuarioId: string | null) => (vendedorId: string | null) =>
+    Boolean(usuarioId && vendedorId && (coordenadorDoVendedor.get(vendedorId) === usuarioId || apoioPor.get(usuarioId)?.has(vendedorId)));
 
   const metaPor = new Map(
     (metas ?? []).map((m) => [m.referencia_id as string, m.quantidade_vendas as number])
@@ -251,10 +267,14 @@ export async function comissoesDoMes(
     }
 
     const base = regra.base_calculo ?? "proprias";
+    const timeNovo = base === "equipe" && mes >= INICIO_META_POR_VENDAS_EQUIPE;
+    const ehDoTime = doTime((v.usuario_id as string | null) ?? null);
     const proprias =
       base === "proprias"
         ? vendasDoPeriodo(contratos.filter((c) => c.vendedor_id === v.id), mes, ateData)
-        : contratosDaBase(
+        : timeNovo
+          ? ativadosNoPeriodo(ativadosNoMes.filter((c) => ehDoTime(c.vendedor_id)), mes, ateData)
+          : contratosDaBase(
             base,
             ativadosNoMes,
             {
@@ -327,14 +347,8 @@ export async function comissoesDoMes(
       // coordenação a partir de dez/2026 (decisão do gestor em 30/11): a meta
       // é a soma das metas da equipe e conta as VENDAS do time no mês; o valor
       // continua saindo da receita ativada (os contratos acima)
-      ...(base === "equipe" && mes >= INICIO_META_POR_VENDAS_EQUIPE
-        ? {
-            vendasParaMeta: vendasDoPeriodo(
-              contratos.filter((c) => c.vendedor_id && coordenadorDoVendedor.get(c.vendedor_id) === v.usuario_id),
-              mes,
-              ateData
-            ).length,
-          }
+      ...(timeNovo
+        ? { vendasParaMeta: vendasDoPeriodo(contratos.filter((c) => ehDoTime(c.vendedor_id)), mes, ateData).length }
         : {}),
     };
     return {
