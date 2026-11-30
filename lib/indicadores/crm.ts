@@ -46,7 +46,8 @@ const horas = (deIso: string, ateIso: string) =>
  * A lista é pelo NOME do motivo, como já acontece com "Outra cidade": os
  * motivos são cadastro da Administração, que cria e desativa, mas não renomeia.
  */
-export const MOTIVOS_FORA_DA_CONVERSAO = ["Já é cliente da base", "Transferido"] as const;
+// "Tráfego sem interação" incluído em 30/11/2026 (lead de anúncio que nunca respondeu)
+export const MOTIVOS_FORA_DA_CONVERSAO = ["Já é cliente da base", "Transferido", "Tráfego sem interação"] as const;
 
 const semAcento = (texto: string) =>
   texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
