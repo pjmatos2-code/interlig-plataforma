@@ -5,14 +5,17 @@ import { useState } from "react";
 /**
  * Exportação do CRM com filtros (pedido do gestor, 26/09/2026): situação,
  * etapa do funil, vendedora e intervalo de datas → baixa a planilha CSV.
+ * Motivo de não conversão (30/11/2026): filtra os tickets fechados com ele.
  */
 export function ExportarCsv({
   vendedoras,
+  motivos,
   de,
   ate,
   mostrarVendedora,
 }: {
   vendedoras: { id: string; nome: string }[];
+  motivos: { id: string; nome: string }[];
   de: string;
   ate: string;
   mostrarVendedora: boolean;
@@ -21,6 +24,7 @@ export function ExportarCsv({
   const [situacao, setSituacao] = useState("todos");
   const [etapa, setEtapa] = useState("");
   const [vendedor, setVendedor] = useState("");
+  const [motivo, setMotivo] = useState("");
   const [dataDe, setDataDe] = useState(de);
   const [dataAte, setDataAte] = useState(ate);
 
@@ -28,6 +32,7 @@ export function ExportarCsv({
     const p = new URLSearchParams({ de: dataDe, ate: dataAte, situacao });
     if (etapa) p.set("etapa", etapa);
     if (vendedor) p.set("vendedor", vendedor);
+    if (motivo) p.set("motivo", motivo);
     window.location.href = `/api/crm/exportar?${p.toString()}`;
   };
 
@@ -79,6 +84,24 @@ export function ExportarCsv({
               </select>
             </label>
           )}
+
+          <label className="block text-[11px] font-semibold text-slate-500">
+            Motivo de não conversão
+            <select
+              value={motivo}
+              onChange={(e) => {
+                setMotivo(e.target.value);
+                // motivo só existe em ticket perdido: ajusta a situação junto
+                if (e.target.value) setSituacao("nao_convertido");
+              }}
+              className={`${selectCls} mt-1 w-full`}
+            >
+              <option value="">Todos</option>
+              {motivos.map((m) => (
+                <option key={m.id} value={m.id}>{m.nome}</option>
+              ))}
+            </select>
+          </label>
 
           <div className="flex gap-2">
             <label className="block flex-1 text-[11px] font-semibold text-slate-500">

@@ -237,7 +237,7 @@ export default async function CrmPage({
   const ehVend = ehAgenteCrm(usuario.perfil);
 
   const supabase = criarClienteServidor();
-  const [{ data: pops }, { data: vendedoras }, linkTemplate, { data: followupsIa }] =
+  const [{ data: pops }, { data: vendedoras }, linkTemplate, { data: followupsIa }, { data: motivosExport }] =
     await Promise.all([
       supabase.from("pops").select("id, nome").order("nome"),
       supabase.from("vendedores").select("id, nome").eq("ativo", true).order("nome"),
@@ -252,6 +252,8 @@ export default async function CrmPage({
         .not("urgencia", "is", null)
         .order("resumo_em", { ascending: false })
         .limit(200),
+      // filtro por motivo na exportação (30/11/2026): inclui os inativos, que ainda aparecem em tickets antigos
+      supabase.from("motivos_nao_conversao").select("id, nome").order("ordem"),
     ]);
   const ORDEM_URGENCIA: Record<string, number> = { alta: 0, media: 1, baixa: 2 };
   const brutosIa = (followupsIa ?? []) as unknown as {
@@ -444,6 +446,7 @@ export default async function CrmPage({
           <AtualizarSz />
           <ExportarCsv
             vendedoras={vendedoras ?? []}
+            motivos={motivosExport ?? []}
             de={periodo.de}
             ate={periodo.ate}
             mostrarVendedora={!ehVend}

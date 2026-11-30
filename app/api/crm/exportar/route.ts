@@ -51,6 +51,9 @@ export async function GET(req: Request) {
   const vendedor = /^[0-9a-f-]{36}$/.test(searchParams.get("vendedor") ?? "")
     ? searchParams.get("vendedor")!
     : null;
+  const motivo = /^[0-9a-f-]{36}$/.test(searchParams.get("motivo") ?? "")
+    ? searchParams.get("motivo")!
+    : null;
 
   const supabase = criarClienteServidor();
   let q = supabase
@@ -79,12 +82,13 @@ export async function GET(req: Request) {
     if (etapa) q = q.or(`etapa.eq.${etapa},etapa_encerramento.eq.${etapa}`);
   }
   if (vendedor) q = q.eq("vendedor_id", vendedor);
+  if (motivo) q = q.eq("motivo_id", motivo);
   q = q.order("criado_em", { ascending: false });
 
   const { data: lidos, error } = await q;
   if (error) return NextResponse.json({ erro: error.message }, { status: 500 });
   type Lido = { id: string; etapa: string; desfecho: "convertido" | "nao_convertido" | null; motivos_nao_conversao: { nome: string } | null };
-  const tickets = ((lidos ?? []) as unknown as Lido[]).filter((t) => situacao !== "nao_convertido" || !foraDaConversao(t));
+  const tickets = ((lidos ?? []) as unknown as Lido[]).filter((t) => situacao !== "nao_convertido" || motivo !== null || !foraDaConversao(t));
 
   // observação do fechamento (fica no histórico do ticket como nota)
   const ids = tickets.map((t) => t.id);
