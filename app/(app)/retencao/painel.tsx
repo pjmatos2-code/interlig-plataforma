@@ -292,9 +292,9 @@ function Detalhe({
             : c.irreversivelStatus === "rejeitado" ? "border-rose-200 bg-rose-50/60"
             : "border-amber-300 bg-amber-50/70"}`}>
             <p className="font-semibold">
-              {c.irreversivelStatus === "aprovado" ? "✓ Irreversível aprovado pela gestão — fora da taxa"
+              {c.irreversivelStatus === "aprovado" ? "✓ Irreversível — fora da taxa"
                : c.irreversivelStatus === "rejeitado" ? "✕ Irreversível rejeitado — voltou ao fluxo"
-               : "⏳ Irreversível AGUARDANDO aprovação da gestão — ainda conta no denominador"}
+               : "⏳ Irreversível aguardando aprovação (regra antiga) — fora da taxa"}
             </p>
             <p className="mt-1">Motivo proposto: {c.irreversivelMotivo ?? "—"}</p>
             {ehGestor && c.irreversivelStatus !== "aprovado" && c.irreversivelStatus !== "rejeitado" && (

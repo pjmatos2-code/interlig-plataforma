@@ -207,8 +207,11 @@ export async function atualizarCaso(
     upd.etapa = "fechado";
     if (campos.desfecho === "irreversivel") {
       upd.irreversivel_motivo = campos.irreversivelMotivo;
-      // proposta da agente: fica pendente até o gestor aprovar com evidência
-      upd.irreversivel_status = "pendente";
+      // sem aprovação da gestão (decisão de 30/11/2026): o irreversível
+      // registrado já vale; quem marcou fica gravado como quem decidiu
+      upd.irreversivel_status = "aprovado";
+      upd.irreversivel_decidido_por = usuario.id;
+      upd.irreversivel_decidido_em = new Date().toISOString();
     }
   }
   const { error } = await admin.from("casos_retencao").update(upd).eq("id", id);
