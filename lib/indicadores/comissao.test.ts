@@ -276,3 +276,28 @@ describe("estorno por quantidade (débito de meta)", () => {
     expect(externa.total).toBeCloseTo(0.3 * 40 * 100, 2);
   });
 });
+
+describe("coordenação: meta pelas vendas do time, valor pela receita ativada (dez/2026)", () => {
+  const FAIXAS = [
+    { atingimento_min: 80, atingimento_max: 99, tipo: "percentual_receita" as const, valor: 3 },
+    { atingimento_min: 100, atingimento_max: 119, tipo: "percentual_receita" as const, valor: 4 },
+    { atingimento_min: 120, atingimento_max: 142, tipo: "percentual_receita" as const, valor: 5 },
+    { atingimento_min: 143, atingimento_max: null, tipo: "percentual_receita" as const, valor: 8 },
+  ];
+  it("atingimento vem de vendasParaMeta, não da quantidade de ativados", () => {
+    // 200 ativados de R$ 100 = R$ 20.000; 257 vendas ÷ 260 = 98,8% → 99% → 3%
+    const r = calcularComissao({ vendas: Array.from({ length: 200 }, () => venda(100)), metaMensal: 260, degraus: FAIXAS, gatilhos: [], vendasParaMeta: 257 });
+    expect(Math.round(r.atingimentoPct)).toBe(99);
+    expect(r.total).toBeCloseTo(600, 2);
+  });
+  it("abaixo do mínimo não paga, mesmo com receita ativada", () => {
+    const r = calcularComissao({ vendas: Array.from({ length: 200 }, () => venda(100)), metaMensal: 260, degraus: FAIXAS, gatilhos: [], vendasParaMeta: 200 });
+    expect(r.total).toBe(0);
+  });
+  it("próximo degrau conta pelas vendas do time", () => {
+    const p = proximoDegrau({ vendas: Array.from({ length: 200 }, () => venda(100)), metaMensal: 260, degraus: FAIXAS, gatilhos: [], vendasParaMeta: 257 })!;
+    expect(p.degrau.valor).toBe(4);
+    expect(p.faltamVendas).toBe(3);
+  });
+});
+

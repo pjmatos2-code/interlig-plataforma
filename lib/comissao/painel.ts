@@ -160,7 +160,7 @@ export async function carregarPainelComissoes(
       atingimento: r.atingimentoPct,
       degraus,
       degrau: r.degrau,
-      proximo: acima ? { faltam: Math.max(1, vendasParaDegrau(acima.atingimento_min, metaFinal) - validasLista.length), degrau: acima } : null,
+      proximo: acima ? { faltam: Math.max(1, vendasParaDegrau(acima.atingimento_min, metaFinal) - (c.entradaSimulador?.vendasParaMeta ?? validasLista.length)), degrau: acima } : null,
       receitaAprovada: aprovadasLista.reduce((s, x) => s + x.valor, 0),
       vtvVendido: validasLista.reduce((s, x) => s + x.valor, 0),
       comissao: r.total,

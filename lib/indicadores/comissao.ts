@@ -73,10 +73,14 @@ function calcularNucleo(
   comissionaveis: VendaComissao[],
   metaMensal: number,
   degraus: DegrauComissao[],
-  gatilhos: GatilhoComissao[]
+  gatilhos: GatilhoComissao[],
+  vendasParaMeta?: number
 ) {
-  // a meta é PONTUADA por toda venda válida; a comissão sai só das liberadas
-  const atingimentoPct = metaMensal <= 0 ? 0 : (validas.length / metaMensal) * 100;
+  // a meta é PONTUADA por toda venda válida; a comissão sai só das liberadas.
+  // Coordenação (dez/2026): a meta conta as VENDAS do time e a comissão sai
+  // da receita ATIVADA — por isso a contagem da meta pode vir à parte.
+  const pontos = vendasParaMeta ?? validas.length;
+  const atingimentoPct = metaMensal <= 0 ? 0 : (pontos / metaMensal) * 100;
   const degrau = encontrarDegrau(degraus, atingimentoPct);
   const receita = comissionaveis.reduce((s, v) => s + v.valor_mensalidade, 0);
   const ticketMedio = comissionaveis.length === 0 ? 0 : receita / comissionaveis.length;
@@ -124,6 +128,8 @@ export function calcularComissao(entrada: {
    * quantidade a mais; nunca se desconta o valor da comissão já paga.
    */
   debitoMeta?: number;
+  /** quando a meta não é contada pelas próprias vendas (coordenação a partir de dez/2026) */
+  vendasParaMeta?: number;
 }): ResultadoComissao {
   const validas = entrada.vendas.filter((v) => !v.estornada);
   const estornos = entrada.vendas.length - validas.length;
@@ -131,9 +137,9 @@ export function calcularComissao(entrada: {
   const debito = Math.max(0, entrada.debitoMeta ?? 0);
   const metaEfetiva = entrada.metaMensal + debito;
 
-  const nucleo = calcularNucleo(validas, liberadas, metaEfetiva, entrada.degraus, entrada.gatilhos);
+  const nucleo = calcularNucleo(validas, liberadas, metaEfetiva, entrada.degraus, entrada.gatilhos, entrada.vendasParaMeta);
   // cenário "tudo liberado": mostra quanto está preso nas pendências
-  const cenarioCheio = calcularNucleo(validas, validas, metaEfetiva, entrada.degraus, entrada.gatilhos);
+  const cenarioCheio = calcularNucleo(validas, validas, metaEfetiva, entrada.degraus, entrada.gatilhos, entrada.vendasParaMeta);
 
   return {
     ...nucleo,
@@ -152,7 +158,7 @@ export function calcularComissao(entrada: {
  * negócio da tela), sem plano premium.
  */
 export function simularMaisVendas(
-  base: { vendas: VendaComissao[]; metaMensal: number; degraus: DegrauComissao[]; gatilhos: GatilhoComissao[]; debitoMeta?: number },
+  base: { vendas: VendaComissao[]; metaMensal: number; degraus: DegrauComissao[]; gatilhos: GatilhoComissao[]; debitoMeta?: number; vendasParaMeta?: number },
   maisN: number
 ): { atual: ResultadoComissao; simulado: ResultadoComissao; delta: number } {
   const atual = calcularComissao(base);
@@ -166,7 +172,11 @@ export function simularMaisVendas(
     plano: null,
     estornada: false,
   }));
-  const simulado = calcularComissao({ ...base, vendas: [...base.vendas, ...extras] });
+  const simulado = calcularComissao({
+    ...base,
+    vendas: [...base.vendas, ...extras],
+    vendasParaMeta: base.vendasParaMeta === undefined ? undefined : base.vendasParaMeta + maisN,
+  });
   return { atual, simulado, delta: simulado.total - atual.total };
 }
 
@@ -180,10 +190,11 @@ export function proximoDegrau(base: {
   degraus: DegrauComissao[];
   gatilhos: GatilhoComissao[];
   debitoMeta?: number;
+  vendasParaMeta?: number;
 }): { faltamVendas: number; degrau: DegrauComissao; totalLa: number } | null {
   const metaEfetiva = base.metaMensal + Math.max(0, base.debitoMeta ?? 0);
   if (metaEfetiva <= 0) return null;
-  const validas = base.vendas.filter((v) => !v.estornada).length;
+  const validas = base.vendasParaMeta ?? base.vendas.filter((v) => !v.estornada).length;
   const atingimento = (validas / metaEfetiva) * 100;
   const acima = [...base.degraus]
     .sort((a, b) => a.atingimento_min - b.atingimento_min)

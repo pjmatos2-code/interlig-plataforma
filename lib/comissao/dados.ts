@@ -10,6 +10,9 @@ import {
 import { vendasDoPeriodo, type ContratoIndicador } from "@/lib/indicadores/regras";
 import { hojeIso, primeiroDiaDoMes, ultimoDiaDoMes, somarDias } from "@/lib/datas";
 
+/** primeira competência em que a meta da coordenação conta as vendas do time (decisão de 30/11/2026) */
+export const INICIO_META_POR_VENDAS_EQUIPE = "2026-12-01";
+
 export type RegraComissao = {
   id: string;
   escopo: "global" | "pop" | "vendedora";
@@ -137,6 +140,7 @@ export type ComissaoVendedora = {
     degraus: DegrauComissao[];
     gatilhos: GatilhoComissao[];
     debitoMeta: number;
+    vendasParaMeta?: number;
   } | null;
 };
 
@@ -320,6 +324,18 @@ export async function comissoesDoMes(
       degraus: regra.degraus,
       gatilhos: regra.gatilhos,
       debitoMeta: debitoPorVendedora.get(v.id) ?? 0,
+      // coordenação a partir de dez/2026 (decisão do gestor em 30/11): a meta
+      // é a soma das metas da equipe e conta as VENDAS do time no mês; o valor
+      // continua saindo da receita ativada (os contratos acima)
+      ...(base === "equipe" && mes >= INICIO_META_POR_VENDAS_EQUIPE
+        ? {
+            vendasParaMeta: vendasDoPeriodo(
+              contratos.filter((c) => c.vendedor_id && coordenadorDoVendedor.get(c.vendedor_id) === v.usuario_id),
+              mes,
+              ateData
+            ).length,
+          }
+        : {}),
     };
     return {
       ...ident,
