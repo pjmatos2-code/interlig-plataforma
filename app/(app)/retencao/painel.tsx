@@ -346,9 +346,9 @@ function Detalhe({
           <select value={desfecho} onChange={(e) => setDesfecho(e.target.value)}
             className="h-8 rounded-md border border-input bg-background px-2 text-xs">
             <option value="">{c.desfecho ? "reclassificar…" : "encerrar caso como…"}</option>
-            {ehGestor && <option value="retido">Retido (decisão da gestão)</option>}
+            <option value="retido">Retido (convertido)</option>
             <option value="irreversivel">Irreversível (não penaliza)</option>
-            <option value="perdido">Perdido (negociação encerrada)</option>
+            <option value="perdido">Perdido (não convertido)</option>
             <option value="transferido">Transferido</option>
             <option value="sem_resposta">Sem resposta</option>
           </select>
@@ -422,7 +422,7 @@ function Detalhe({
           {c.desfechoAuto && (c.desfecho === "retido" || c.desfecho === "perdido")
             ? `“${STATUS[c.desfecho]?.t}” foi validado no SGP — a tratativa segue editável e você pode reclassificar.`
             : c.desfecho === "retido"
-              ? "Retido marcado pela gestão — a auditoria não altera; só o administrador reclassifica."
+              ? "Retido marcado manualmente — a auditoria não altera; pode ser reclassificado aqui."
               : "Retido e Perdido são validados automaticamente pelo status do contrato no SGP."}
         </p>
 

@@ -182,9 +182,10 @@ export async function atualizarCaso(
   if (!["gestor", "agente_retencao"].includes(usuario.perfil))
     return { erro: "Sem permissão." };
 
-  // retido à mão é decisão do administrador (27/11/2026): a agente não marca
-  if (campos.desfecho === "retido" && usuario.perfil !== "gestor")
-    return { erro: "Só o administrador marca como retido." };
+  // retido à mão (27/11/2026): era só do administrador; desde 30/11/2026 a
+  // agente de retenção também marca, em qualquer caso, para fechar o mês sem
+  // a validação manual de um por um (decisão do gestor). Fica como desfecho
+  // manual (desfecho_auto=false): a auditoria não muda depois.
   if (campos.desfecho === "irreversivel" && !campos.irreversivelMotivo?.trim())
     return { erro: "Irreversível exige o motivo (mudança sem cobertura, inviabilidade...)." };
   // perdido manual (negociação encerrada): exige a tratativa registrada, para
