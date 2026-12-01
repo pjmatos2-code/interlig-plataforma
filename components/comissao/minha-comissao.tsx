@@ -171,7 +171,13 @@ export function PainelMinhaComissao({
                 ["Faixa aplicada", dados.faixaAtual ?? "sem faixa"],
                 ["Valor base", formatarMoeda(r.valorBase)],
                 ...(r.bonusFixo > 0 ? [["Bônus fixo da faixa", formatarMoeda(r.bonusFixo)] as [string, string]] : []),
-                ...r.gatilhos.map((g) => [`Gatilho: ${g.descricao}`, formatarMoeda(g.adicional)] as [string, string]),
+                ...r.gatilhos.map(
+                  (g) =>
+                    [g.descricao.startsWith("LIGCHIP") ? g.descricao : `Gatilho: ${g.descricao}`, formatarMoeda(g.adicional)] as [
+                      string,
+                      string,
+                    ]
+                ),
                 ["Comissão estimada", formatarMoeda(r.total)],
                 ...(r.vendasPendentes > 0
                   ? [["Se liberar as " + r.vendasPendentes + " pendente(s)", formatarMoeda(r.totalSeLiberar)] as [string, string]]

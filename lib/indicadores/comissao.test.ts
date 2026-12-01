@@ -301,3 +301,32 @@ describe("coordenação: meta pelas vendas do time, valor pela receita ativada (
   });
 });
 
+
+describe("adicionais fixos (LIGCHIP)", () => {
+  const degraus = [{ atingimento_min: 80, atingimento_max: null, tipo: "percentual_receita" as const, valor: 10 }];
+  const venda = { valor_mensalidade: 100, plano: null, estornada: false };
+  it("somam no total mesmo abaixo do piso e não contam na meta", () => {
+    const r = calcularComissao({
+      vendas: [venda],
+      metaMensal: 10,
+      degraus,
+      gatilhos: [],
+      adicionaisFixos: [{ descricao: "LIGCHIP 20GB · 2 × R$ 12,00", valor: 24 }],
+    });
+    expect(r.atingimentoPct).toBe(10);
+    expect(r.degrau).toBeNull();
+    expect(r.total).toBe(24);
+    expect(r.totalSeLiberar).toBe(24);
+    expect(r.gatilhos).toEqual([{ descricao: "LIGCHIP 20GB · 2 × R$ 12,00", adicional: 24 }]);
+  });
+  it("somam por cima da faixa", () => {
+    const r = calcularComissao({
+      vendas: Array.from({ length: 8 }, () => venda),
+      metaMensal: 10,
+      degraus,
+      gatilhos: [],
+      adicionaisFixos: [{ descricao: "LIGCHIP 10GB · 1 × R$ 10,00", valor: 10 }],
+    });
+    expect(r.total).toBe(80 + 10);
+  });
+});

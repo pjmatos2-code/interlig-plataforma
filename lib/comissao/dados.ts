@@ -1,4 +1,5 @@
 import { criarClienteServidor } from "@/lib/supabase/server";
+import { INICIO_LIGCHIP_FIXO, adicionaisLigchip, ehLigchip } from "@/lib/comissao/ligchip";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import {
   calcularComissao,
@@ -6,6 +7,7 @@ import {
   type GatilhoComissao,
   type ResultadoComissao,
   type VendaComissao,
+  type AdicionalFixo,
 } from "@/lib/indicadores/comissao";
 import { vendasDoPeriodo, type ContratoIndicador } from "@/lib/indicadores/regras";
 import { hojeIso, primeiroDiaDoMes, ultimoDiaDoMes, somarDias } from "@/lib/datas";
@@ -141,6 +143,7 @@ export type ComissaoVendedora = {
     gatilhos: GatilhoComissao[];
     debitoMeta: number;
     vendasParaMeta?: number;
+    adicionaisFixos?: AdicionalFixo[];
   } | null;
 };
 
@@ -295,7 +298,13 @@ export async function comissoesDoMes(
         apurados.push(apurado(c, "nao_conta", [], null));
       }
     }
-    const vendas: VendaComissao[] = proprias.map((contrato) => {
+    // LIGCHIP a partir de dez/2026: valor fixo por chip para quem vendeu, fora
+    // da contagem de vendas e fora da base da coordenação/unidade
+    const ehChip = (c: unknown) =>
+      mes >= INICIO_LIGCHIP_FIXO && ehLigchip((c as ContratoC).planos?.nome);
+    const chips = base === "proprias" ? proprias.filter(ehChip) : [];
+    for (const c of chips) apurados.push(apurado(c as ContratoC, "aprovada", [], null));
+    const vendas: VendaComissao[] = proprias.filter((c) => !ehChip(c)).map((contrato) => {
       const c = contrato as ContratoC;
       const referencia = c.data_ativacao ?? c.data_venda;
       const estornada =
@@ -348,7 +357,16 @@ export async function comissoesDoMes(
       // é a soma das metas da equipe e conta as VENDAS do time no mês; o valor
       // continua saindo da receita ativada (os contratos acima)
       ...(timeNovo
-        ? { vendasParaMeta: vendasDoPeriodo(contratos.filter((c) => ehDoTime(c.vendedor_id)), mes, ateData).length }
+        ? {
+          vendasParaMeta: vendasDoPeriodo(
+            contratos.filter((c) => ehDoTime(c.vendedor_id) && !ehChip(c)),
+            mes,
+            ateData
+          ).length,
+        }
+        : {}),
+      ...(chips.length
+        ? { adicionaisFixos: adicionaisLigchip(chips.map((c) => (c as ContratoC).planos?.nome ?? null)) }
         : {}),
     };
     return {
