@@ -256,7 +256,15 @@ export async function comissoesDoMes(
       setor: (v.setor as string | null) ?? null,
       pop: (v.pops as unknown as { nome: string } | null)?.nome ?? null,
     };
-    if (!meta || !regra) {
+    // regra de percentual FIXO (um degrau a partir de 0%) não depende de meta —
+    // ex.: 10% sobre as vendas da Thalia em nov/2026, quando ela começou a
+    // vender sem meta de vendas (pedido do Paulo, 01/12/2026)
+    const semMeta =
+      !meta && regra && regra.degraus.length > 0 && regra.degraus.every((d) => Number(d.atingimento_min) <= 0)
+        ? 0
+        : null;
+    const metaUsada = meta || semMeta;
+    if (metaUsada === null || !regra) {
       return {
         ...ident,
         detalhe: null,
@@ -349,7 +357,7 @@ export async function comissoesDoMes(
 
     const entrada = {
       vendas,
-      metaMensal: meta,
+      metaMensal: metaUsada,
       degraus: regra.degraus,
       gatilhos: regra.gatilhos,
       debitoMeta: debitoPorVendedora.get(v.id) ?? 0,
@@ -377,7 +385,7 @@ export async function comissoesDoMes(
       },
       vendedorId: v.id,
       nome: v.nome,
-      metaMensal: meta,
+      metaMensal: metaUsada,
       regra,
       resultado: calcularComissao(entrada),
       entradaSimulador: entrada,

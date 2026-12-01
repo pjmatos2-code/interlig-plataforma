@@ -114,7 +114,7 @@ export async function carregarPainelComissoes(
   for (const c of comissoes) {
     if (opcoes.vendedorId && c.vendedorId !== opcoes.vendedorId) continue;
     const r = c.resultado;
-    if (!r || !c.regra || !c.metaMensal || !c.detalhe) {
+    if (!r || !c.regra || c.metaMensal === null || !c.detalhe) {
       semMetaOuRegra.push(c.nome);
       continue;
     }

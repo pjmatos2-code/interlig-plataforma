@@ -46,6 +46,12 @@ export type SnapshotComissao = {
   assinaturasDispensadas: { sgpContratoId: string | null; cliente: string; motivo: string }[];
   fechadoEm: string;
   fechadoPor: string | null;
+  /**
+   * Segunda comissão da mesma pessoa no mês (01/12/2026): quem refideliza e
+   * também vende recebe UM demonstrativo — a de vendas entra somada ao total
+   * (linha em resultado.gatilhos) e fica guardada inteira aqui para auditoria.
+   */
+  adicional?: SnapshotComissao;
   /** memória do override (só tipo "gerencia") */
   gerencia?: {
     pilares: { rotulo: string; volume: number; meta: number | null; atingimentoPct: number | null; nivel: number }[];
@@ -111,7 +117,7 @@ export async function montarSnapshots(
   const saida = new Map<string, SnapshotComissao>();
 
   for (const c of comissoes) {
-    if (!c.resultado || !c.regra || !c.metaMensal) continue;
+    if (!c.resultado || !c.regra || c.metaMensal === null) continue;
 
     const proprias = vendasDoPeriodo(
       contratos.filter((x) => x.vendedor_id === c.vendedorId),

@@ -332,7 +332,8 @@ export async function gerarDemonstrativoPdf(
   };
   cabTabela();
 
-  for (const ct of snap.contratos) {
+  const linhasContratos = (lista: typeof snap.contratos) => {
+  for (const ct of lista) {
     if (y - 14 < 80) {
       novaPagina();
       cabTabela();
@@ -362,7 +363,17 @@ export async function gerarDemonstrativoPdf(
       y -= 10;
     }
   }
+  };
+  linhasContratos(snap.contratos);
   y -= 8;
+
+  // vende e refideliza (01/12/2026): as vendas da comissão somada ao total
+  if (snap.adicional && snap.adicional.contratos.length > 0) {
+    secao(`Anexo I-B — Vendas do comercial (${snap.adicional.contratos.length})`);
+    cabTabela();
+    linhasContratos(snap.adicional.contratos);
+    y -= 8;
+  }
   }
 
   // ---------------- anexo II: exceções ----------------

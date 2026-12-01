@@ -81,13 +81,19 @@ export async function fecharComissoes(mesAno: string): Promise<EstadoFechamento>
   ]);
   // um demonstrativo por pessoa por mês: quem tiver duas comissões na mesma
   // competência (vende e refideliza) não pode ter uma apagando a outra
-  const { pessoasEmMaisDeUmaApuracao } = await import("@/lib/comissao/fechamento");
-  const repetidas = pessoasEmMaisDeUmaApuracao([
+  const { pessoasEmMaisDeUmaApuracao, podeJuntar, juntarVendaNaRefidelizacao } = await import("@/lib/comissao/fechamento");
+  const todasRepetidas = pessoasEmMaisDeUmaApuracao([
     { tipo: "venda", ids: vendas.keys() },
     { tipo: "refidelização", ids: refidelizacao.keys() },
     { tipo: "retenção", ids: retencao.keys() },
     { tipo: "gerência", ids: gerencia.keys() },
   ]);
+  // quem vende e refideliza (01/12/2026): um demonstrativo com as duas
+  for (const r of todasRepetidas.filter((x) => podeJuntar(x.tipos))) {
+    refidelizacao.set(r.id, juntarVendaNaRefidelizacao(refidelizacao.get(r.id)!, vendas.get(r.id)!));
+    vendas.delete(r.id);
+  }
+  const repetidas = todasRepetidas.filter((x) => !podeJuntar(x.tipos));
   if (repetidas.length > 0) {
     const nomes = repetidas
       .map((r) => `${vendas.get(r.id)?.vendedora ?? refidelizacao.get(r.id)?.vendedora ?? retencao.get(r.id)?.vendedora ?? "agente"} (${r.tipos.join(" e ")})`)
