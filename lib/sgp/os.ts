@@ -173,6 +173,58 @@ class PainelOs {
     const { linhas } = await this.pagina(qs, 1);
     return linhas;
   }
+
+  /** consulta livre ao relatório (mesmos filtros da tela do SGP), uma página de até 5000 */
+  async listarCom(filtros: Record<string, string>): Promise<LinhaOs[]> {
+    await this.login();
+    const { linhas } = await this.pagina(new URLSearchParams({ paginate_by: "5000", ...filtros }), 1);
+    return linhas;
+  }
+}
+
+/** motivo "Recolher equipamento do cliente" no SGP */
+const MOTIVO_RECOLHIMENTO = "2";
+
+/**
+ * Recolhimento (01/12/2026): a fila tem OS abertas há meses, que a leitura
+ * por data de cadastro (últimos 31 dias) não relê quando o agente encerra.
+ * Aqui se lê, só do motivo de recolhimento, TODAS as abertas e as encerradas
+ * nos últimos 45 dias — e espelha em os_tecnicas como as demais.
+ */
+export async function sincronizarRecolhimento(): Promise<ResultadoSyncOs> {
+  const admin = criarClienteAdmin();
+  const { data: cfgRow } = await admin.from("integracoes_config").select("config").eq("sistema", "sgp").maybeSingle();
+  const cfg = (cfgRow?.config ?? {}) as Record<string, string>;
+  if (!cfg.painel_usuario || !cfg.painel_senha) {
+    return { ok: false, lidas: 0, gravadas: 0, erro: "credencial do painel não configurada" };
+  }
+  const base = String(cfg.base_url ?? "").replace(/\/+$/, "").replace(/\/admin$/, "");
+  const br = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Santarem" });
+  const hoje = new Date();
+  const de = new Date(hoje.getTime() - 45 * 86_400_000);
+  try {
+    const painel = new PainelOs(base, cfg.painel_usuario, cfg.painel_senha);
+    const abertas = await painel.listarCom({ motivoos: MOTIVO_RECOLHIMENTO, status: "0" });
+    const encerradas = await painel.listarCom({
+      motivoos: MOTIVO_RECOLHIMENTO,
+      data_finalizacao_inicial: `${br(de)} 00:00:00`,
+      data_finalizacao_final: `${br(hoje)} 23:59:59`,
+    });
+    const porId = new Map([...abertas, ...encerradas].map((l) => [l.sgp_os_id, l]));
+    const linhas = [...porId.values()];
+    let gravadas = 0;
+    for (let i = 0; i < linhas.length; i += 200) {
+      const lote = linhas.slice(i, i + 200);
+      const { error, count } = await admin
+        .from("os_tecnicas")
+        .upsert(lote.map((l) => ({ ...l, importado_em: new Date().toISOString() })), { onConflict: "sgp_os_id", count: "exact" });
+      if (error) return { ok: false, lidas: linhas.length, gravadas, erro: error.message };
+      gravadas += count ?? lote.length;
+    }
+    return { ok: true, lidas: linhas.length, gravadas };
+  } catch (e) {
+    return { ok: false, lidas: 0, gravadas: 0, erro: e instanceof Error ? e.message : "falha no leitor" };
+  }
 }
 
 export type ResultadoSyncOs = { ok: boolean; lidas: number; gravadas: number; erro?: string };

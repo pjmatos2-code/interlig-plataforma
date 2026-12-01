@@ -5,6 +5,7 @@ import { retencaoDoMes } from "@/lib/retencao/dados";
 import { templateLinkSgp } from "@/lib/sgp/links-server";
 import { PainelRetencao } from "./painel";
 import { redirect } from "next/navigation";
+import { AbasRetencao } from "./abas";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,8 @@ export default async function RetencaoPage({
         titulo="Retenção"
         descricao="Retido e perdido são carimbados pela auditoria no SGP. Irreversível (mudança/inviabilidade) não penaliza a taxa."
       />
+      {/* recolhimento: só gestor e coordenadora de retenção (01/12/2026) */}
+      <AbasRetencao ativa="casos" mostrarRecolhimento={usuario.perfil !== "direcao"} />
       <form method="get" className="mb-4 flex items-end gap-2">
         <label className="text-sm">
           <span className="mb-1 block text-xs text-muted-foreground">Competência</span>

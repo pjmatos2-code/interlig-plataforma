@@ -227,6 +227,21 @@ export async function rodarRotinas(orcamentoMs = 172_000) {
     await registrar(admin, "operacao", ini, { ok: erros.length === 0, registros: os.lidas + oc.lidas, erro: erros.join("; ") || null });
     medir("operacao", ini);
 
+    // recolhimento (01/12/2026): as OS de recolhimento abertas há meses não
+    // entram na janela de 31 dias — lê só esse motivo (abertas + encerradas
+    // nos últimos 45 dias) e registra no quadro as que chegaram ao agente
+    if (restante() > 60_000) {
+      const iniR = Date.now();
+      const { sincronizarRecolhimento } = await import("@/lib/sgp/os");
+      const r = await sincronizarRecolhimento().catch((e) => ({ ok: false, lidas: 0, gravadas: 0, erro: String(e) }));
+      if (r.ok) {
+        const { registrarDirecionadas } = await import("@/lib/recolhimento/dados");
+        await registrarDirecionadas(admin).catch((e) => console.error("recolhimento: registrar", e));
+      }
+      await registrar(admin, "recolhimento", iniR, { ok: r.ok, registros: r.lidas, erro: r.ok ? null : r.erro ?? "falhou" });
+      medir("recolhimento", iniR);
+    }
+
     // hora do direcionamento ao gestor técnico (21/11/2026): uma página do SGP
     // por ocorrência de instalação/mudança ainda sem a hora; só o mês atual
     if (restante() > 30_000) {
