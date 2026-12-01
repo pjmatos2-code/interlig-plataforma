@@ -186,6 +186,7 @@ html.tema-trocando .tema-app *:not(.interruptor-tecla):not(.interruptor-tecla *)
 :where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-azul\/10:hover { background-color: #22364F; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-azul\/90:hover { background-color: #2A6DB8; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-ceu\/10:hover { background-color: #20354D; }
+:where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-ceu\/20:hover { background-color: #20354D; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-ceu\/25:hover { background-color: #20354D; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-ceu\/5:hover { background-color: #20354D; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-neutral-100:hover { background-color: #30445C; }

@@ -17,6 +17,8 @@ describe("recolhimento", () => {
     expect(lerServicoPrestado("titular informou que irá efetuar pagamento até dia 10/11")).toBe("vai_pagar");
     expect(lerServicoPrestado("equipamento recolhido com o filho")).toBe("recolhido");
     expect(lerServicoPrestado("-")).toBeNull();
+    expect(lerServicoPrestado("Titular reagendou recolhimento para 01/12")).toBeNull();
+    expect(lerServicoPrestado("titular ficou de remarcar o recolhimento do aparelho")).toBeNull();
   });
   it("reativação paga no mês em que completa 30 dias ativo", () => {
     const base = { visita: "2026-12-05", contratoAtivo: true };

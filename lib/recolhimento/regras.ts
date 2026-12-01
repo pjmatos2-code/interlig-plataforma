@@ -51,6 +51,8 @@ export function lerServicoPrestado(texto: string | null | undefined): Leitura {
   if (/termo de devolu/.test(t)) return "termo";
   if (/n[aã]o\s+(foi\s+)?(encontr|localiz|recolh|estava)|ausente|mudou/.test(t)) return "nao_encontrado";
   if (/pagamento|pagar|pagou|quitou|negoci/.test(t)) return "vai_pagar";
+  // "reagendou o recolhimento", "ficou de remarcar": ainda não aconteceu
+  if (/reagend|remarc|ficou de|vai entregar|entregar[áa]/.test(t)) return null;
   if (/recolh|retirad|devolv/.test(t)) return "recolhido";
   return null;
 }

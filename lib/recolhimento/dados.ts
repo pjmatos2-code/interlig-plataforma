@@ -50,6 +50,7 @@ const encerrada = (status: unknown) => /encerrad/i.test(String(status ?? ""));
  * Registra no quadro as OS que chegaram ao agente. Competência:
  * - OS que nasce com ele (criada há ≤ 3 dias): o dia da criação;
  * - OS antiga da fila passada para ele depois: o dia em que a leitura a viu;
+ * - OS que a leitura só enxergou já encerrada: o mês do encerramento;
  * - na estreia (dez/2026), o que ele tinha em aberto entra em dezembro e o
  *   que já estava encerrado fica no mês de criação (fora da comissão).
  */
@@ -67,6 +68,12 @@ export async function registrarDirecionadas(admin: Admin = criarClienteAdmin()):
       let quando: number;
       if (estreia) quando = encerrada(o.status) ? criada : Math.max(criada, inicio);
       else quando = agora - criada <= 3 * 86_400_000 ? criada : agora;
+      // OS antiga que a leitura só enxergou já encerrada: fica no mês em que
+      // foi encerrada, não no dia da leitura
+      if (!estreia && encerrada(o.status) && o.encerrada_em) {
+        const fim = Date.parse(o.encerrada_em as string);
+        if (fim < quando) quando = Math.max(criada, Math.min(fim, quando));
+      }
       const iso = new Date(quando).toISOString();
       return { sgp_os_id: o.sgp_os_id as string, direcionada_em: iso, competencia: `${mesLocal(iso)}-01` };
     });

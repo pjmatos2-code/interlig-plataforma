@@ -73,7 +73,7 @@ export function QuadroRecolhimento({ quadro, baseSgp }: { quadro: Quadro; baseSg
   const pos = (v: number) => `${(Math.min(v, escala) / escala) * 100}%`;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 text-foreground">
       {/* barra de controle */}
       <div className="flex flex-wrap items-end gap-2">
         <form method="get" className="flex items-end gap-2">
@@ -193,7 +193,7 @@ export function QuadroRecolhimento({ quadro, baseSgp }: { quadro: Quadro; baseSg
       </div>
 
       {/* no celular: uma coluna por vez */}
-      <div className="flex gap-1 overflow-x-auto lg:hidden" role="tablist" aria-label="Colunas do quadro">
+      <div className="flex gap-1 overflow-x-auto md:hidden" role="tablist" aria-label="Colunas do quadro">
         {COLUNAS.map((c) => (
           <button
             key={c.chave}
@@ -211,14 +211,14 @@ export function QuadroRecolhimento({ quadro, baseSgp }: { quadro: Quadro; baseSg
         ))}
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-4">
+      <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
         {COLUNAS.map((col) => (
           <section
             key={col.chave}
             aria-label={col.rotulo}
             className={cn(
               "min-w-0 rounded-lg border bg-muted/30 p-2",
-              colunaMovel !== col.chave && "hidden lg:block",
+              colunaMovel !== col.chave && "hidden md:block",
               arrastando && "transition-colors"
             )}
             onDragOver={(e) => {
@@ -237,7 +237,7 @@ export function QuadroRecolhimento({ quadro, baseSgp }: { quadro: Quadro; baseSg
               <h3 className="text-sm font-semibold">{col.rotulo}</h3>
               <span className="ml-auto text-xs tabular-nums text-muted-foreground">{total(col.chave)}</span>
             </header>
-            <div className="space-y-2 lg:max-h-[70vh] lg:overflow-y-auto lg:pr-1">
+            <div className="space-y-2 md:max-h-[70vh] md:overflow-y-auto md:pr-1">
               {porColuna(col.chave).length === 0 ? (
                 <p className="px-1 py-6 text-center text-xs text-muted-foreground">Nenhuma OS aqui.</p>
               ) : (
@@ -316,7 +316,7 @@ function CardOs({
         onArrastar(c.sgpOsId);
       }}
       onDragEnd={() => onArrastar(null)}
-      className="rounded-md border bg-card p-2.5 text-sm shadow-sm"
+      className="rounded-md border bg-card p-2.5 text-sm text-card-foreground shadow-sm"
     >
       <div className="flex items-start gap-2">
         <p className="min-w-0 flex-1 font-medium leading-snug">{c.cliente}</p>
