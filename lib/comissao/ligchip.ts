@@ -9,10 +9,11 @@
  *   (override); fica fora da coordenação (Marcelo) e das unidades (Aline,
  *   Railson).
  *
- * Até novembro/2026 o chip seguia como venda comum.
+ * Vale desde novembro/2026 (retroativo, pedido do Paulo em 01/12/2026). Até
+ * outubro o chip seguia como venda comum.
  */
 
-export const INICIO_LIGCHIP_FIXO = "2026-12-01";
+export const INICIO_LIGCHIP_FIXO = "2026-11-01";
 
 export const VALOR_LIGCHIP: Record<string, number> = { "10GB": 10, "20GB": 12, "35GB": 16, "60GB": 20 };
 

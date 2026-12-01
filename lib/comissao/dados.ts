@@ -298,7 +298,7 @@ export async function comissoesDoMes(
         apurados.push(apurado(c, "nao_conta", [], null));
       }
     }
-    // LIGCHIP a partir de dez/2026: valor fixo por chip para quem vendeu, fora
+    // LIGCHIP desde nov/2026 (retroativo): valor fixo por chip para quem vendeu, fora
     // da contagem de vendas e fora da base da coordenação/unidade
     const ehChip = (c: unknown) =>
       mes >= INICIO_LIGCHIP_FIXO && ehLigchip((c as ContratoC).planos?.nome);
