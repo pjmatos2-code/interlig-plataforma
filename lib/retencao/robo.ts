@@ -21,6 +21,14 @@ import { casoDoMesmoCliente, dataDaConversa, documentosDaConversa, type CasoRece
 
 const CAMPANHA_RETENCAO_PADRAO = "65d4f9c6c8d5e2eb380ac588";
 
+/**
+ * Análise da conversa por IA a cada caso novo — DESLIGADA em 01/12/2026
+ * (decisão do Paulo, para não gastar crédito): o robô só cria os casos; a
+ * análise, o resumo e o desfecho passam a ser feitos pela retenção. O botão
+ * "Analisar com IA" do caso continua disponível, sob demanda.
+ */
+const ANALISE_AUTOMATICA = false;
+
 export type ResultadoRoboRetencao = {
   ok: boolean;
   lidas: number;
@@ -160,6 +168,7 @@ export async function rodarRoboRetencao(dia?: string, orcamentoMs = 60_000): Pro
     // colar o transcript à mão — o robô tem o diálogo em mãos e analisa:
     // motivo real, trilha e resumo prontos para a agente)
     const analisar = async (casoId: string, c: Conversa, comResumo: boolean) => {
+      if (!ANALISE_AUTOMATICA) return;
       if (c.dialogo.length === 0 || Date.now() > limite) return;
       try {
         const transcript = c.dialogo
