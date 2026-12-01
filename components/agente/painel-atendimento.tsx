@@ -98,9 +98,9 @@ export function PainelAtendimentoAgente({
                   <div className={cn("h-full rounded-full", corTom)} style={{ width: pos(p.atingimento) }} />
                 </div>
                 {p.faixas.map((f) => (
-                  <div key={f.min} className="absolute top-0 flex -translate-x-1/2 flex-col items-center" style={{ left: pos(f.min) }}>
+                  <div key={f.planos} className="absolute top-0 flex -translate-x-1/2 flex-col items-center" style={{ left: pos((f.planos / p.meta) * 100) }}>
                     <span className="h-6 w-0.5 bg-foreground/60" />
-                    <span className="mt-0.5 whitespace-nowrap text-[11px] font-semibold tabular-nums">{f.min}%</span>
+                    <span className="mt-0.5 whitespace-nowrap text-[11px] font-semibold tabular-nums">{f.planos}</span>
                     <span className="whitespace-nowrap text-[10px] text-muted-foreground">{dec(f.pct)}%</span>
                   </div>
                 ))}
@@ -116,7 +116,7 @@ export function PainelAtendimentoAgente({
               </p>
               {p.proximo && (
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {p.proximo.faltam === 1 ? "Falta 1 plano" : `Faltam ${p.proximo.faltam} planos`} para {p.proximo.faixa.min}% (faixa de{" "}
+                  {p.proximo.faltam === 1 ? "Falta 1 plano" : `Faltam ${p.proximo.faltam} planos`} para {p.proximo.faixa.planos} (faixa de{" "}
                   {dec(p.proximo.faixa.pct)}%)
                 </p>
               )}
@@ -130,7 +130,7 @@ export function PainelAtendimentoAgente({
                 </p>
               ) : (
                 <p className="text-sm">
-                  Abaixo de {p.faixas[0].min}% da meta não há comissão — VTV refidelizado de {formatarMoeda(p.vtv)} fica sem faixa.
+                  Abaixo de {p.faixas[0].planos} planos não há comissão — VTV refidelizado de {formatarMoeda(p.vtv)} fica sem faixa.
                 </p>
               )}
             </section>
@@ -267,7 +267,7 @@ export function PainelAtendimentoAgente({
               <ItemFoco
                 icone={<ArrowRight className="h-4 w-4" />}
                 tom="bg-indigo-500/10 text-indigo-600"
-                titulo={`${p.proximo.faltam === 1 ? "Falta 1 plano" : `Faltam ${p.proximo.faltam} planos`} para ${p.proximo.faixa.min}%`}
+                titulo={`${p.proximo.faltam === 1 ? "Falta 1 plano" : `Faltam ${p.proximo.faltam} planos`} para ${p.proximo.faixa.planos} planos`}
                 texto={`Próxima faixa: ${dec(p.proximo.faixa.pct)}% do VTV refidelizado.`}
               />
             )}

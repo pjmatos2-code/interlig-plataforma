@@ -13,12 +13,14 @@ import { primeiroDiaDoMes, ultimoDiaDoMes, hojeIso } from "@/lib/datas";
  * Base: VTV (valor MENSAL) dos planos refidelizados. O desconto concedido é o
  * benefício dado em troca da fidelidade e não entra na conta.
  *
- * Faixas sobre o atingimento da meta de 150 planos, sem acúmulo entre elas.
+ * Faixas pela quantidade de planos válidos, sem acúmulo entre elas (ver
+ * regras.ts — 150/170/200/250 desde dezembro/2026).
  */
 
-export { META_REFIDELIZACAO, FAIXAS_REFIDELIZACAO, faixaDe } from "./regras";
+export { META_REFIDELIZACAO, faixasRefidelizacao, faixaDe, proximaFaixa } from "./regras";
+export type { FaixaRefidelizacao } from "./regras";
 export { AGENTES_SETOR } from "./agentes";
-import { META_REFIDELIZACAO, faixaDe } from "./regras";
+import { META_REFIDELIZACAO, faixaDe, faixasRefidelizacao, type FaixaRefidelizacao } from "./regras";
 import { AGENTES_SETOR } from "./agentes";
 
 export type AditivoLinha = {
@@ -60,6 +62,8 @@ export type ResultadoAgente = {
   faixa: string;
   percentual: number;
   comissao: number;
+  /** faixas em vigor na competência (a tela mostra a próxima) */
+  faixas: readonly FaixaRefidelizacao[];
   linhas: AditivoLinha[];
 };
 
@@ -164,7 +168,7 @@ export async function refidelizacaoDoMes(
       const validas = linhas.filter((l) => l.conta);
       const vtv = validas.reduce((s, l) => s + l.valorMensal, 0);
       const atingimentoPct = (validas.length / META_REFIDELIZACAO) * 100;
-      const f = faixaDe(atingimentoPct);
+      const f = faixaDe(validas.length, mes);
       return {
         agente,
         nome: nomeDe.get(agente) ?? null,
@@ -177,6 +181,7 @@ export async function refidelizacaoDoMes(
         faixa: f?.nome ?? "abaixo da mínima",
         percentual: f?.pct ?? 0,
         comissao: ((f?.pct ?? 0) / 100) * vtv,
+        faixas: faixasRefidelizacao(mes),
         linhas,
       };
     })

@@ -208,13 +208,12 @@ export async function apuracaoEmAndamento(mesIso: string): Promise<ApuracaoAndam
     .sort((a, b) => b.parcial - a.parcial);
 
   // Setor de Atendimento: a refidelização entra na mesma apuração, com a
-  // régua própria (taxa sobre a meta de 150 planos, base = VTV mensal)
+  // régua própria (faixa pela quantidade de planos, base = VTV mensal)
   for (const a of refid.agentes) {
     const pendentesRef = a.linhas.filter((l) => !l.conta && l.decisao !== "reprovado");
     const vtvPendente = pendentesRef.reduce((s2, l) => s2 + l.valorMensal, 0);
     const validosSe = a.validos + pendentesRef.length;
-    const atingSe = (validosSe / META_REFIDELIZACAO) * 100;
-    const fSe = faixaRefid(atingSe);
+    const fSe = faixaRefid(validosSe, mesIso);
     linhas.push({
       vendedorId: idPorLogin.get(a.agente) ?? a.agente,
       vendedora: a.nome ?? a.agente,

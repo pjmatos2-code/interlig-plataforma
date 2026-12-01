@@ -259,12 +259,7 @@ export function MinhaRefidelizacao({
 
   // próxima faixa — projeção pelo ticket médio dela (estimativa, e o texto diz isso)
   const ticketMedio = dados.validos > 0 ? dados.vtv / dados.validos : 0;
-  const proxima = [
-    { nome: "MÍNIMA", planos: Math.ceil(0.8 * META_REFIDELIZACAO), pct: 3.5 },
-    { nome: "SUPERAÇÃO", planos: Math.ceil(1.01 * META_REFIDELIZACAO), pct: 4 },
-    { nome: "ALTA", planos: Math.ceil(1.21 * META_REFIDELIZACAO), pct: 5 },
-    { nome: "DESAFIO", planos: 250, pct: 7 },
-  ].find((f) => dados.validos < f.planos);
+  const proxima = dados.faixas.find((f) => dados.validos < f.planos);
   const comissaoNaProxima = proxima ? (ticketMedio * proxima.planos * proxima.pct) / 100 : 0;
   const pendentesAjudam = proxima ? Math.min(pendentes.length, proxima.planos - dados.validos) : 0;
 

@@ -1,20 +1,27 @@
 import "server-only";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { refidelizacaoDoMes, type AditivoLinha } from "@/lib/refidelizacao/dados";
-import { FAIXAS_REFIDELIZACAO, META_REFIDELIZACAO, faixaDe } from "@/lib/refidelizacao/regras";
+import {
+  META_REFIDELIZACAO,
+  faixaDe,
+  faixasRefidelizacao,
+  proximaFaixa,
+  type FaixaRefidelizacao,
+} from "@/lib/refidelizacao/regras";
 import { hojeIso, primeiroDiaDoMes, ultimoDiaDoMes } from "@/lib/datas";
 
 /**
  * Meu painel do Atendimento (refidelização) — layout aprovado em 01/10/2026,
  * mesmo modelo do comercial. Números do MESMO motor de "Minha comissão" e do
- * fechamento (refidelizacaoDoMes): meta 150, faixas 80/101/121/167%.
+ * fechamento (refidelizacaoDoMes): meta 150, faixas por quantidade de planos
+ * (150/170/200/250 desde dezembro/2026).
  */
 
 export type PainelAtendimento = {
   nome: string;
   foto: string | null;
   meta: number;
-  faixas: typeof FAIXAS_REFIDELIZACAO;
+  faixas: readonly FaixaRefidelizacao[];
   gerados: number;
   assinados: number;
   reprovados: number;
@@ -25,8 +32,8 @@ export type PainelAtendimento = {
   /** venda nova: só conta com aprovação da gestão */
   emAnalise: AditivoLinha[];
   atingimento: number;
-  faixa: (typeof FAIXAS_REFIDELIZACAO)[number] | null;
-  proximo: { faltam: number; faixa: (typeof FAIXAS_REFIDELIZACAO)[number] } | null;
+  faixa: FaixaRefidelizacao | null;
+  proximo: { faltam: number; faixa: FaixaRefidelizacao } | null;
   vtv: number;
   comissao: number;
   comissaoSeAssinarem: number;
@@ -37,13 +44,6 @@ export type PainelAtendimento = {
   planos: { plano: string; quantidade: number }[];
   linhas: AditivoLinha[];
 };
-
-/** menor quantidade de válidos que alcança a faixa (o motor arredonda o %) */
-function planosParaFaixa(min: number): number {
-  let n = Math.max(0, Math.floor((min / 100) * META_REFIDELIZACAO) - 1);
-  while (Math.round((n / META_REFIDELIZACAO) * 100) < min) n++;
-  return n;
-}
 
 export async function carregarPainelAtendimento(vendedorId: string, mesIso: string): Promise<PainelAtendimento | null> {
   const admin = criarClienteAdmin();
@@ -67,10 +67,10 @@ export async function carregarPainelAtendimento(vendedorId: string, mesIso: stri
 
   const vtv = r?.vtv ?? 0;
   const atingimento = (validas.length / META_REFIDELIZACAO) * 100;
-  const faixa = faixaDe(atingimento);
-  const acima = FAIXAS_REFIDELIZACAO.find((f) => Math.round(atingimento) < f.min) ?? null;
+  const faixa = faixaDe(validas.length, mes);
+  const acima = proximaFaixa(validas.length, mes);
   const vtvSe = vtv + aguardando.reduce((s, l) => s + l.valorMensal, 0);
-  const faixaSe = faixaDe(((validas.length + aguardando.length) / META_REFIDELIZACAO) * 100);
+  const faixaSe = faixaDe(validas.length + aguardando.length, mes);
 
   const diasCal = (cal ?? []) as { data: string; dia_util: boolean }[];
   const uteis = diasCal.filter((d) => d.dia_util).length;
@@ -100,7 +100,7 @@ export async function carregarPainelAtendimento(vendedorId: string, mesIso: stri
     nome: v.nome as string,
     foto: (v.foto_url as string | null) ?? null,
     meta: META_REFIDELIZACAO,
-    faixas: FAIXAS_REFIDELIZACAO,
+    faixas: faixasRefidelizacao(mes),
     gerados: linhas.length,
     assinados: linhas.filter((l) => l.assinado).length,
     reprovados: linhas.filter((l) => l.decisao === "reprovado").length,
@@ -110,7 +110,7 @@ export async function carregarPainelAtendimento(vendedorId: string, mesIso: stri
     emAnalise,
     atingimento,
     faixa,
-    proximo: acima ? { faltam: Math.max(1, planosParaFaixa(acima.min) - validas.length), faixa: acima } : null,
+    proximo: acima ? { faltam: Math.max(1, acima.planos - validas.length), faixa: acima } : null,
     vtv,
     comissao: r?.comissao ?? 0,
     comissaoSeAssinarem: faixaSe ? (vtvSe * faixaSe.pct) / 100 : 0,

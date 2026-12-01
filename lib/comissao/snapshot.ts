@@ -222,7 +222,7 @@ export async function montarSnapshotsRefidelizacao(
 ): Promise<Map<string, SnapshotComissao>> {
   const admin = criarClienteAdmin();
   const mes = primeiroDiaDoMes(competenciaIso);
-  const { refidelizacaoDoMes, META_REFIDELIZACAO, FAIXAS_REFIDELIZACAO } = await import(
+  const { refidelizacaoDoMes, META_REFIDELIZACAO, faixasRefidelizacao } = await import(
     "@/lib/refidelizacao/dados"
   );
   const dados = await refidelizacaoDoMes(mes);
@@ -266,8 +266,9 @@ export async function montarSnapshotsRefidelizacao(
       vendedora: a.nome ?? (cadastro.nome as string),
       pop: (cadastro.pops as unknown as { nome: string } | null)?.nome ?? null,
       regra: {
-        degraus: FAIXAS_REFIDELIZACAO.map((f) => ({
-          atingimento_min: f.min,
+        // atingimento_min em % da meta, como nos demais degraus
+        degraus: faixasRefidelizacao(mes).map((f) => ({
+          atingimento_min: Math.round((f.planos / META_REFIDELIZACAO) * 10000) / 100,
           atingimento_max: null,
           tipo: "percentual_receita" as const,
           valor: f.pct,
