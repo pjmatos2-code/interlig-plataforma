@@ -33,12 +33,12 @@ export default async function RetencaoPage({
 
   return (
     <>
+      {/* recolhimento: só gestor e coordenadora de retenção (01/12/2026) */}
+      <AbasRetencao ativa="casos" mostrarRecolhimento={usuario.perfil !== "direcao"} />
       <CabecalhoPagina
         titulo="Retenção"
         descricao="Retido e perdido são carimbados pela auditoria no SGP. Irreversível (mudança/inviabilidade) não penaliza a taxa."
       />
-      {/* recolhimento: só gestor e coordenadora de retenção (01/12/2026) */}
-      <AbasRetencao ativa="casos" mostrarRecolhimento={usuario.perfil !== "direcao"} />
       <form method="get" className="mb-4 flex items-end gap-2">
         <label className="text-sm">
           <span className="mb-1 block text-xs text-muted-foreground">Competência</span>

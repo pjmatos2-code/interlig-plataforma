@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { exigirUsuario } from "@/lib/auth";
-import { CabecalhoPagina } from "@/components/layout/cabecalho-pagina";
 import { quadroRecolhimento } from "@/lib/recolhimento/dados";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { AbasRetencao } from "../abas";
@@ -21,10 +20,6 @@ export default async function RecolhimentoPage({ searchParams }: { searchParams:
 
   return (
     <>
-      <CabecalhoPagina
-        titulo="Retenção"
-        descricao="Recolhimento de equipamentos: acompanhe as OS direcionadas ao agente e confirme o desfecho de cada uma."
-      />
       <AbasRetencao ativa="recolhimento" />
       <QuadroRecolhimento quadro={quadro} baseSgp={baseSgp} />
     </>

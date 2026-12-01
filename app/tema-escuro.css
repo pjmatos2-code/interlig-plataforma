@@ -184,9 +184,9 @@ html.tema-trocando .tema-app *:not(.interruptor-tecla):not(.interruptor-tecla *)
 :where([data-tema="escuro"] .tema-app) .hover\:bg-emerald-50:hover { background-color: #1C4733; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-indigo-50:hover { background-color: #37336A; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-azul\/10:hover { background-color: #22364F; }
+:where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-azul\/5:hover { background-color: #22364F; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-azul\/90:hover { background-color: #2A6DB8; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-ceu\/10:hover { background-color: #20354D; }
-:where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-ceu\/20:hover { background-color: #20354D; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-ceu\/25:hover { background-color: #20354D; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-interlig-ceu\/5:hover { background-color: #20354D; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-neutral-100:hover { background-color: #30445C; }
@@ -202,6 +202,7 @@ html.tema-trocando .tema-app *:not(.interruptor-tecla):not(.interruptor-tecla *)
 :where([data-tema="escuro"] .tema-app) .hover\:bg-white:hover { background-color: #293B51; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-white\/70:hover { background-color: #293B51; }
 :where([data-tema="escuro"] .tema-app) .hover\:bg-white\/80:hover { background-color: #293B51; }
+:where([data-tema="escuro"] .tema-app) .hover\:border-interlig-azul:hover { border-color: #4A8BCB; }
 :where([data-tema="escuro"] .tema-app) .hover\:border-interlig-azul\/40:hover { border-color: #4A8BCB; }
 :where([data-tema="escuro"] .tema-app) .hover\:text-interlig-azul:hover { color: #95BCE2; }
 :where([data-tema="escuro"] .tema-app) .hover\:text-interlig-ceu:hover { color: #6FB1EE; }
