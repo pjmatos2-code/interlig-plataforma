@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { exigirUsuario } from "@/lib/auth";
 import { tecnicaDoMes } from "@/lib/tecnica/dados";
+import { ROTULO_PENDENCIA } from "@/lib/tecnica/validacao";
 import { RelatorioPdf, moedaPdf, VERMELHO } from "@/lib/pdf/relatorio";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,8 @@ export async function GET(req: Request) {
       "Anuladas por retorno <72h",
       t.anuladasRetorno > 0 ? `${t.anuladasRetorno} (-${moedaPdf(t.valorAnuladoRetorno)})` : "nenhuma"
     );
+    if (t.pendentesValidacao > 0)
+      r.linha("Encerradas sem validação (não pontuam)", String(t.pendentesValidacao));
     if (t.ajuste)
       r.linha(
         `Ajuste da gestão (${t.ajuste.motivo})`,
@@ -65,7 +68,9 @@ export async function GET(req: Request) {
       ],
       servicos.map((l) => {
         const valor = l.valorPorTecnico[tecnicoId] ?? 0;
-        const situacao = l.retornoOsId
+        const situacao = l.pendencia && l.categoria !== "outros"
+          ? ROTULO_PENDENCIA[l.pendencia].toLowerCase()
+          : l.retornoOsId
           ? `retorno (OS ${l.retornoOsId})`
           : l.categoria === "outros"
             ? "não comissionada"
@@ -156,6 +161,11 @@ export async function GET(req: Request) {
       "Impacto dos retornos <72h (OS anuladas)",
       `-${moedaPdf(d.totais.impactoRetornos)} em ${d.totais.anuladasRetorno} OS`,
       VERMELHO
+    );
+  if (d.totais.pendentesValidacao > 0)
+    r.linha(
+      "OS encerradas sem validação (não pontuam)",
+      `${d.totais.pendentesValidacao} — falta baixa do técnico ou ocorrência encerrada`
     );
   r.nota("Detalhamento OS a OS disponível no módulo Equipe Técnica da plataforma, com o vínculo de cada ordem no SGP.");
 

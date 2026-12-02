@@ -1,6 +1,7 @@
 import "server-only";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { hojeIso, primeiroDiaDoMes, ultimoDiaDoMes } from "@/lib/datas";
+import { INICIO_VALIDACAO_OCORRENCIA, pendenciaValidacao, type PendenciaValidacao } from "./validacao";
 
 /**
  * Equipe Técnica — produtividade e comissão por OS encerrada no SGP.
@@ -16,6 +17,8 @@ import { hojeIso, primeiroDiaDoMes, ultimoDiaDoMes } from "@/lib/datas";
  *   - Auxiliar pontua igual ao responsável (cada técnico da OS recebe).
  *   - Retorno em <72h (ajuste do gestor, 01/09): nova OS do MESMO contrato
  *     criada em até 72h após o encerramento anula a comissão da OS de origem.
+ *   - Desde dez/2026: só comissiona OS encerrada PELO TÉCNICO com a ocorrência
+ *     encerrada pela Qualidade — ver ./validacao.ts.
  */
 
 export const VALOR_ATIVACAO: Record<string, number> = { atm: 30, bn: 15, vtx: 15 };
@@ -58,6 +61,10 @@ export type OsLinha = {
   categoria: "ativacao" | "suporte" | "outros";
   /** encerrada DENTRO da competência — só essa entra nas contagens/comissão */
   encerradaNoMes: boolean;
+  /** login do SGP que deu a baixa */
+  finalizadoPor: string | null;
+  /** desde dez/2026: o que falta para a OS encerrada comissionar (null = vale) */
+  pendencia: PendenciaValidacao | null;
   /** OS que caracterizou o retorno (anula a comissão desta) */
   retornoOsId: string | null;
   /** retorno que a gestão aprovou: a OS volta a pontuar */
@@ -77,6 +84,8 @@ export type ResultadoTecnico = {
   suportes: number;
   outras: number;
   anuladasRetorno: number;
+  /** encerradas no mês que ainda não valem (validação OS + ocorrência) */
+  pendentesValidacao: number;
   /** R$ que os retornos <72h tiraram deste técnico no mês */
   valorAnuladoRetorno: number;
   comissao: number;
@@ -94,6 +103,8 @@ export type TecnicaMes = {
     ativacoes: number;
     suportes: number;
     anuladasRetorno: number;
+    /** encerradas no mês que ainda não valem (validação OS + ocorrência) */
+    pendentesValidacao: number;
     comissao: number;
     /** encerradas do mês anterior (comparativo do KPI); null sem base */
     encerradasMesAnterior: number | null;
@@ -164,6 +175,26 @@ export async function tecnicaDoMes(mesIso?: string): Promise<TecnicaMes> {
   const recebeSuporte = (t: Record<string, unknown>) =>
     Boolean(t.recebe_suporte) && (!t.recebe_suporte_desde || String(t.recebe_suporte_desde) <= mes);
   const aprovadasSet = new Set((aprovadas ?? []).map((a) => a.sgp_os_id as string));
+
+  // status da ocorrência ligada a cada OS encerrada no mês (regra desde dez/2026)
+  const statusOcorrencia = new Map<string, string | null>();
+  if (mes >= INICIO_VALIDACAO_OCORRENCIA) {
+    const ids = os
+      .filter((o) => o.encerrada_em && (o.encerrada_em as string) >= mes && (o.encerrada_em as string) <= fim)
+      .map((o) => o.sgp_os_id as string);
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data: oc } = await admin
+        .from("ocorrencias_sgp")
+        .select("sgp_os_id, status, encerrada_em")
+        .in("sgp_os_id", ids.slice(i, i + 200));
+      for (const c of oc ?? []) {
+        // mais de uma ocorrência na mesma OS: basta uma encerrada
+        const atual = statusOcorrencia.get(c.sgp_os_id as string);
+        if (atual?.toLowerCase() === "encerrada") continue;
+        statusOcorrencia.set(c.sgp_os_id as string, (c.status as string | null) ?? null);
+      }
+    }
+  }
 
   // tendência: encerramentos por mês em toda a base (colunas leves, paginado)
   const tendMap = new Map<string, number>();
@@ -249,11 +280,23 @@ export async function tecnicaDoMes(mesIso?: string): Promise<TecnicaMes> {
       retornoOsId = null;
     }
 
+    // desde dez/2026: baixa do técnico + ocorrência encerrada pela Qualidade
+    // (OS sem técnico cadastrado — suporte remoto do call center — não paga
+    // a ninguém, então não aparece como pendência)
+    const pendencia =
+      encerrada && tecnicosDaOs(o.responsavel as string | null, o.auxiliares as string | null, cad).length > 0
+      ? pendenciaValidacao(
+          mes,
+          { finalizadoPor: (o.finalizado_por as string | null) ?? null, checkin: (o.checkin as string | null) ?? null },
+          statusOcorrencia.has(o.sgp_os_id as string) ? statusOcorrencia.get(o.sgp_os_id as string) : undefined
+        )
+      : null;
+
     // quem pontua nesta OS: responsável + auxiliares cadastrados
     const idsOs = tecnicosDaOs(o.responsavel as string | null, o.auxiliares as string | null, cad);
 
     const valorPorTecnico: Record<string, number> = {};
-    if (encerrada && !retornoOsId && categoria !== "outros") {
+    if (encerrada && !retornoOsId && !pendencia && categoria !== "outros") {
       for (const id of idsOs) {
         const t = (tecnicos ?? []).find((x) => x.id === id)!;
         if (categoria === "ativacao") valorPorTecnico[id] = VALOR_ATIVACAO[t.unidade as string] ?? 0;
@@ -278,6 +321,8 @@ export async function tecnicaDoMes(mesIso?: string): Promise<TecnicaMes> {
       auxiliares: (o.auxiliares as string) ?? null,
       categoria,
       encerradaNoMes: Boolean(encerrada),
+      finalizadoPor: (o.finalizado_por as string | null) ?? null,
+      pendencia,
       retornoOsId,
       retornoAprovadoOsId,
       valorPorTecnico,
@@ -289,11 +334,14 @@ export async function tecnicaDoMes(mesIso?: string): Promise<TecnicaMes> {
     const eu = cad.find((c) => c.id === t.id)!;
     const minhas = linhas.filter((l) => tecnicosDaOs(l.responsavel, l.auxiliares, [eu]).length > 0);
     const encerradas = minhas.filter((l) => l.encerradaNoMes);
-    const ativacoes = encerradas.filter((l) => l.categoria === "ativacao" && !l.retornoOsId).length;
+    // OS ainda sem validação (desde dez/2026) não conta como ativação/suporte
+    const pendentes = encerradas.filter((l) => l.pendencia && l.categoria !== "outros");
+    const valendo = encerradas.filter((l) => !l.pendencia);
+    const ativacoes = valendo.filter((l) => l.categoria === "ativacao" && !l.retornoOsId).length;
     const suportes = recebeSuporte(t)
-      ? encerradas.filter((l) => l.categoria === "suporte" && !l.retornoOsId).length
+      ? valendo.filter((l) => l.categoria === "suporte" && !l.retornoOsId).length
       : 0;
-    const anuladasLinhas = encerradas.filter((l) => l.retornoOsId && l.categoria !== "outros");
+    const anuladasLinhas = valendo.filter((l) => l.retornoOsId && l.categoria !== "outros");
     const anuladas = anuladasLinhas.length;
     // quanto os retornos custaram: o valor que a OS pagaria se não anulada
     const valorAnuladoRetorno = anuladasLinhas.reduce((s2, l) => {
@@ -320,8 +368,9 @@ export async function tecnicaDoMes(mesIso?: string): Promise<TecnicaMes> {
       foto: (t.foto_url as string | null) ?? null,
       ativacoes,
       suportes,
-      outras: encerradas.length - ativacoes - suportes - anuladas,
+      outras: encerradas.length - ativacoes - suportes - anuladas - pendentes.length,
       anuladasRetorno: anuladas,
+      pendentesValidacao: pendentes.length,
       valorAnuladoRetorno,
       comissao,
       ajuste: aj
@@ -345,9 +394,10 @@ export async function tecnicaDoMes(mesIso?: string): Promise<TecnicaMes> {
     linhas,
     totais: {
       encerradas: encerradasTotal.length,
-      ativacoes: encerradasTotal.filter((l) => l.categoria === "ativacao" && !l.retornoOsId).length,
-      suportes: encerradasTotal.filter((l) => l.categoria === "suporte" && !l.retornoOsId).length,
-      anuladasRetorno: encerradasTotal.filter((l) => l.retornoOsId && l.categoria !== "outros").length,
+      ativacoes: encerradasTotal.filter((l) => l.categoria === "ativacao" && !l.retornoOsId && !l.pendencia).length,
+      suportes: encerradasTotal.filter((l) => l.categoria === "suporte" && !l.retornoOsId && !l.pendencia).length,
+      anuladasRetorno: encerradasTotal.filter((l) => l.retornoOsId && l.categoria !== "outros" && !l.pendencia).length,
+      pendentesValidacao: encerradasTotal.filter((l) => l.pendencia && l.categoria !== "outros").length,
       comissao: comissaoTotal,
       encerradasMesAnterior,
       quebra: {

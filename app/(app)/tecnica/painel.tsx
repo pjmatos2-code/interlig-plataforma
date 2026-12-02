@@ -18,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FotoTecnico } from "@/components/tecnica/foto-tecnico";
 import { formatarMoeda, formatarData } from "@/lib/format";
 import type { TecnicaMes, OsLinha } from "@/lib/tecnica/dados";
+import { ROTULO_PENDENCIA } from "@/lib/tecnica/validacao";
 import { aprovarOsTecnica, desfazerAprovacaoOsTecnica, sincronizarOsDoMes } from "./acoes";
 
 /** Painel da Equipe Técnica — layout aprovado (01/09): KPIs · ranking com
@@ -87,6 +88,9 @@ function BotaoAprovarOs({ sgpOsId, desfazer = false }: { sgpOsId: string; desfaz
 }
 
 function chipCategoria(l: OsLinha) {
+  // desde dez/2026: OS encerrada que ainda não vale (baixa do técnico + ocorrência encerrada)
+  if (l.encerradaNoMes && l.pendencia && l.categoria !== "outros")
+    return <span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">{ROTULO_PENDENCIA[l.pendencia]} — não pontua ainda</span>;
   if (l.retornoAprovadoOsId && l.categoria !== "outros")
     return <span className="whitespace-nowrap rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">retorno aprovado pela gestão</span>;
   if (l.retornoOsId && l.categoria !== "outros")
@@ -146,6 +150,7 @@ export function PainelTecnica({
     let ls = dados.linhas;
     if (soEncerradas) ls = ls.filter((l) => l.encerradaNoMes);
     if (fCategoria === "retorno") ls = ls.filter((l) => l.retornoOsId && l.categoria !== "outros");
+    else if (fCategoria === "validacao") ls = ls.filter((l) => l.encerradaNoMes && l.pendencia && l.categoria !== "outros");
     else if (fCategoria) ls = ls.filter((l) => l.categoria === fCategoria);
     if (fTecnico) ls = ls.filter((l) => l.tecnicoIds.includes(fTecnico));
     if (busca.trim()) {
@@ -170,7 +175,7 @@ export function PainelTecnica({
       : null;
 
   const semOs = dados.tecnicos.filter(
-    (t) => t.ativacoes + t.suportes + t.outras + t.anuladasRetorno === 0 && !t.ajuste
+    (t) => t.ativacoes + t.suportes + t.outras + t.anuladasRetorno + t.pendentesValidacao === 0 && !t.ajuste
   );
   const maxTend = Math.max(1, ...dados.tendencia.map((t) => t.encerradas));
 
@@ -199,6 +204,28 @@ export function PainelTecnica({
         <Kpi icone={<Users className="h-4 w-4" />} cor="#7c3aed" rotulo="Técnicos ativos" valor={String(dados.tecnicos.length)} sub="equipe operacional" />
         <Kpi icone={<Wallet className="h-4 w-4" />} cor="#059669" rotulo="Comissão do setor" valor={formatarMoeda(dados.totais.comissao)} sub="prévia — muda até fechar" />
       </div>
+
+      {/* desde dez/2026: OS encerrada só pontua com a baixa do técnico e a ocorrência encerrada */}
+      {dados.totais.pendentesValidacao > 0 && (() => {
+        const pend = dados.linhas.filter((l) => l.encerradaNoMes && l.pendencia && l.categoria !== "outros");
+        const n = (k: string) => pend.filter((l) => l.pendencia === k).length;
+        return (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <p>
+              <strong>{dados.totais.pendentesValidacao} OS encerradas ainda não pontuam.</strong> A comissão só conta a OS
+              encerrada pelo técnico no SGP e com a ocorrência encerrada pela Qualidade.
+            </p>
+            <p className="mt-1 text-xs">
+              {n("ocorrencia_aberta")} aguardando validação · {n("nao_encerrada_pelo_tecnico")} com baixa de outro login
+              {n("sem_ocorrencia") > 0 && ` · ${n("sem_ocorrencia")} sem ocorrência no SGP`}
+              {" · "}
+              <button type="button" className="font-semibold underline" onClick={() => { setFCategoria("validacao"); setPagina(1); }}>
+                ver a lista
+              </button>
+            </p>
+          </div>
+        );
+      })()}
 
       {/* comissão pendente: OS anuladas por retorno que o gestor pode aprovar */}
       {podeAprovar && pendentesRetorno.length > 0 && (
@@ -261,6 +288,7 @@ export function PainelTecnica({
               <option value="ativacao">Ativação/mudança</option>
               <option value="suporte">Suporte</option>
               <option value="retorno">Anuladas por retorno</option>
+              <option value="validacao">Ainda sem validação</option>
               <option value="outros">Não comissionadas</option>
             </select>
           </label>
@@ -329,6 +357,7 @@ export function PainelTecnica({
                   <th className="px-3 py-2 text-center font-medium">Ativações</th>
                   <th className="px-3 py-2 text-center font-medium">Suportes</th>
                   <th className="px-3 py-2 text-center font-medium">Retornos 72h</th>
+                  <th className="px-3 py-2 text-center font-medium">Sem validação</th>
                   <th className="px-3 py-2 text-center font-medium">Tempo médio</th>
                   <th className="px-3 py-2 font-medium">Ajuste</th>
                   <th className="px-4 py-2 text-right font-medium">Comissão do mês</th>
@@ -362,6 +391,13 @@ export function PainelTecnica({
                         <span className="text-muted-foreground">—</span>
                       )}
                     </td>
+                    <td className="px-3 py-2 text-center tabular-nums">
+                      {t.pendentesValidacao > 0 ? (
+                        <span className="text-amber-700">{t.pendentesValidacao}</span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </td>
                     <td className="px-3 py-2 text-center text-xs tabular-nums text-muted-foreground">
                       {t.tempoMedioHoras !== null ? `${t.tempoMedioHoras.toFixed(1).replace(".", ",")}h` : "—"}
                     </td>
@@ -389,6 +425,7 @@ export function PainelTecnica({
                   <td className="px-3 py-2 text-center tabular-nums text-rose-700">
                     {dados.totais.anuladasRetorno} (−{formatarMoeda(dados.totais.impactoRetornos)})
                   </td>
+                  <td className="px-3 py-2 text-center tabular-nums text-amber-700">{dados.totais.pendentesValidacao || "—"}</td>
                   <td colSpan={2} />
                   <td className="px-4 py-2 text-right tabular-nums">{formatarMoeda(dados.totais.comissao)}</td>
                 </tr>
@@ -422,6 +459,7 @@ export function PainelTecnica({
                 ["Ativações", String(tecnicoSel.ativacoes)],
                 ["Suportes", String(tecnicoSel.suportes)],
                 ["Retornos 72h", tecnicoSel.anuladasRetorno > 0 ? `${tecnicoSel.anuladasRetorno} (−R$ ${tecnicoSel.valorAnuladoRetorno})` : "0"],
+                ["Sem validação", String(tecnicoSel.pendentesValidacao)],
                 ["Comissão do mês", formatarMoeda(tecnicoSel.comissao)],
               ].map(([r, v]) => (
                 <div key={r} className="rounded-lg border p-2">
@@ -572,6 +610,7 @@ export function PainelTecnica({
                 <p>✓ Suporte pontuado (técnico habilitado): R$ 10</p>
                 <p>✓ Retorno em até 72h: anula a OS de origem</p>
                 <p>✓ Auxiliar pontua igual ao responsável</p>
+                <p>✓ Desde dez: OS encerrada pelo técnico + ocorrência encerrada pela Qualidade</p>
               </div>
               <div>
                 <p className="mb-1 text-xs font-semibold">Quebra por categoria</p>
