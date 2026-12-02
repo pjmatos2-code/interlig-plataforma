@@ -27,7 +27,9 @@ import { ROTULO_ETAPA, ROTULO_ORIGEM, type CategoriaOrigem, type EtapaTicket } f
 import { motivoForaDaConversao } from "@/lib/indicadores/crm";
 
 const inicial: EstadoAcao = {};
-const ETAPAS: EtapaTicket[] = ["novo", "em_atendimento", "aguardando"];
+// "Criação do contrato" saiu do funil (02/12/2026); ticket que ainda está
+// nela aparece marcado em Contato inicial
+const ETAPAS: EtapaTicket[] = ["novo", "em_atendimento"];
 
 function BotaoEnviar({
   rotulo,
@@ -65,9 +67,10 @@ export function BarraEtapas({ ticketId, etapaAtual }: { ticketId: string; etapaA
 
   // etapas em seta (modelo de 10/10/2026); clicar muda a etapa
   return (
-    <div className="grid grid-cols-3">
+    <div className="grid grid-cols-2">
       {ETAPAS.map((etapa, i) => {
-        const atual = etapa === etapaAtual;
+        const atual =
+          etapa === etapaAtual || (etapa === "em_atendimento" && etapaAtual === "aguardando");
         return (
           <button
             key={etapa}

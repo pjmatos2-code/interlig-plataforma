@@ -334,8 +334,12 @@ export async function carregarCrm(
     fechado: [],
   };
   for (const t of filtros.perdidos || filtros.foraDaConversao ? [] : abertos) {
-    // ticket aberto remanescente da etapa antiga cai em Contato inicial
-    const etapa = (t.etapa === "proposta" ? "em_atendimento" : t.etapa) as EtapaTicket;
+    // ticket aberto remanescente da etapa antiga cai em Contato inicial; a
+    // coluna "Criação do contrato" saiu do quadro (02/12/2026) e quem ainda
+    // chega nela (venda no SGP sem plano) aparece em Contato inicial
+    const etapa = (
+      t.etapa === "proposta" || t.etapa === "aguardando" ? "em_atendimento" : t.etapa
+    ) as EtapaTicket;
     colunas[etapa]?.push(paraCartao(t));
   }
   // ordem de CHEGADA: leads mais novos no topo (decisão do gestor 27/08)
@@ -402,18 +406,20 @@ export async function carregarCrm(
     { etapa: "pre_cadastro", rotulo: "Pré-Cadastro" },
     { etapa: "novo", rotulo: "Sem contato" },
     { etapa: "em_atendimento", rotulo: "Contato inicial" },
-    { etapa: "aguardando", rotulo: "Criação do contrato" },
     { etapa: "fechado", rotulo: "Contrato assinado" },
   ];
+  // "Criação do contrato" saiu do funil (02/12/2026): conta junto de Contato inicial
+  const daEtapa = (t: { etapa: string }, etapa: EtapaTicket) =>
+    t.etapa === etapa || (etapa === "em_atendimento" && t.etapa === "aguardando");
   const qtdPorEtapa = (etapa: EtapaTicket) =>
     etapa === "fechado"
       ? convertidosPeriodo.length
-      : abertos.filter((t) => t.etapa === etapa).length;
+      : abertos.filter((t) => daEtapa(t, etapa)).length;
   const valorPorEtapa = (etapa: EtapaTicket) =>
     etapa === "fechado"
       ? convertidosPeriodo.reduce((s2, t) => s2 + (t.valor_estimado ?? 0), 0)
       : abertos
-          .filter((t) => t.etapa === etapa)
+          .filter((t) => daEtapa(t, etapa))
           .reduce((s2, t) => s2 + (t.valor_estimado ?? 0), 0);
   const acumulado = ORDEM.map((_, i) =>
     ORDEM.slice(i).reduce((s2, o) => s2 + qtdPorEtapa(o.etapa), 0)

@@ -19,7 +19,9 @@ import { ExportarCsv } from "@/components/crm/exportar-csv";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120; // ação "Atualizar do SZ" (robô sob demanda)
 
-const COLUNAS_TRILHA: EtapaTicket[] = ["pre_cadastro", "novo", "em_atendimento", "aguardando", "fechado", "proposta"];
+// "Criação do contrato" saiu do quadro (02/12/2026); os tickets que ainda
+// chegam nessa etapa aparecem em Contato inicial
+const COLUNAS_TRILHA: EtapaTicket[] = ["pre_cadastro", "novo", "em_atendimento", "fechado", "proposta"];
 
 /** paleta leve por coluna (liquid glass) */
 const TOM_COLUNA: Record<string, { texto: string; fundo: string; borda: string }> = {
@@ -570,7 +572,7 @@ export default async function CrmPage({
       {/* corpo: kanban + trilho lateral */}
       <div className="">
         <div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {COLUNAS_TRILHA.map((etapa) => {
               const itens = d.colunas[etapa];
               const total = itens.reduce((s, t) => s + (t.valor ?? 0), 0);
