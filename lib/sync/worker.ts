@@ -85,20 +85,24 @@ export async function executarSync(): Promise<ResultadoSync> {
   // ---------- caçador de cadastros novos (rede de segurança da varredura) ----------
   // A URA lista os clientes em ordem ALFABÉTICA: cadastro novo entra no meio
   // da lista e desloca as posições, então a janela do cursor pode pular quem
-  // acabou de ser cadastrado. O painel (Clientes > Últimos Cadastros) entrega
-  // id + CPF dos recentes; quem não existe na plataforma é buscado na URA por
-  // CPF e injetado NESTA varredura — a venda vira contrato (e ticket) no
-  // mesmo ciclo, sem esperar a janela alcançar.
+  // acabou de ser cadastrado. Os contratos cadastrados nos últimos 3 dias
+  // (cliente novo ou recontratação) entregam id + CPF; quem não existe na
+  // plataforma é buscado na URA por CPF e injetado NESTA varredura — a venda
+  // vira contrato (e ticket) no mesmo ciclo, sem esperar a janela alcançar.
+  // Desde 04/12/2026 pela API com token (antes: Clientes > Últimos Cadastros
+  // do painel, que passou a exigir verificação anti-robô no login).
   if (sgp.modo === "real" && "carregarExtrasPorCpf" in sgp) {
     const run = await iniciarRun(admin, "cadastros_novos");
     try {
-      const cfgPainel = (cfgBruta?.config ?? {}) as Record<string, string>;
       let injetados = 0;
-      if (cfgPainel.painel_usuario && cfgPainel.painel_senha) {
-        const { PainelSgp } = await import("@/lib/sgp/painel");
-        const basePainel = String(cfgPainel.base_url ?? "").replace(/\/+$/, "").replace(/\/admin$/, "");
-        const painel = new PainelSgp(basePainel, cfgPainel.painel_usuario, cfgPainel.painel_senha);
-        const recentes = await painel.clientesRecentes(100);
+      {
+        const { conectarApiSgp, listarContratos, diaSantarem } = await import("@/lib/sgp/api-leitura");
+        const lidos = await listarContratos(await conectarApiSgp(), diaSantarem(-3), diaSantarem(0));
+        const recentes = lidos.map((c) => ({
+          sgpClienteId: String(c.id_cliente),
+          cpf: c.cpfcnpj ? String(c.cpfcnpj) : null,
+          sgpContratoId: c.id_contrato != null ? String(c.id_contrato) : null,
+        }));
         if (recentes.length > 0) {
           const ids = recentes.map((r) => r.sgpClienteId);
           const conhecidos = new Set<string>();
@@ -597,23 +601,24 @@ export async function executarSync(): Promise<ResultadoSync> {
     }
   }
 
-  // ---- vendedor via painel do SGP (decisão A): contratos sem vendedor ----
-  // A URA não expõe o campo; o leitor de sessão extrai da página do serviço e
-  // atribui pelo sgp_login (com aprendizado). 15 por rodada — os novos entram
-  // primeiro; o histórico é coberto aos poucos, sync a sync.
+  // ---- vendedor do SGP (decisão A): confere e corrige o vendedor do contrato ----
+  // Desde 04/12/2026 pela lista de contratos da API (campo vendedor), não mais
+  // pela página do serviço no painel (o login passou a exigir verificação
+  // anti-robô). Os contratos dos últimos 30 dias numa chamada só; o histórico
+  // ainda não conferido, 15 por rodada. A entidade segue "vendedor_painel".
   if (sgp.modo === "real") {
     const run = await iniciarRun(admin, "vendedor_painel");
     try {
-      const { identificarVendedoresPainel } = await import("@/lib/sgp/painel");
-      const r = await identificarVendedoresPainel(15);
-      if (!r.ok) throw new Error(r.erro ?? "leitor do painel falhou");
+      const { identificarVendedoresApi } = await import("@/lib/sgp/vendedor-api");
+      const r = await identificarVendedoresApi(15);
+      if (!r.ok) throw new Error(r.erro ?? "leitor do vendedor falhou");
       if (r.semMapeamento.length > 0) {
         console.warn("vendedor_painel sem mapeamento:", r.semMapeamento.join(" | "));
       }
       await finalizarRun(admin, run, "sucesso", r.atribuidos);
       execucoes.push({
         entidade: "vendedor_painel" as Entidade,
-        registros: r.atribuidos,
+        registros: r.atribuidos + r.corrigidos,
         status: "sucesso",
       });
     } catch (e) {

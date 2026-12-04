@@ -2,9 +2,11 @@ import "server-only";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 
 /**
- * Leitor do relatório de Ordem de Serviço do painel do SGP
- * (Relatórios > Atendimento > Ordem de Serviço) — base do módulo da Equipe
- * Técnica. Mesmo login de sessão Django dos outros leitores.
+ * OS do SGP — base do módulo da Equipe Técnica, da Operação e do Recolhimento.
+ * Desde 04/12/2026 lidas pela API com token (lib/sgp/api-leitura.ts): o login
+ * do painel passou a exigir verificação anti-robô. O leitor do relatório do
+ * painel (PainelOs, abaixo) fica guardado para quando o acesso voltar — é o
+ * único que traz o check-in do técnico.
  *
  * Sincroniza TODAS as OS criadas ou encerradas na janela (qualquer status):
  * a régua só paga encerrada, mas a detecção de retorno <24h precisa enxergar
@@ -188,48 +190,99 @@ const MOTIVO_RECOLHIMENTO = "2";
 /**
  * Recolhimento (01/12/2026): a fila tem OS abertas há meses, que a leitura
  * por data de cadastro (últimos 31 dias) não relê quando o agente encerra.
- * Aqui se lê, só do motivo de recolhimento, TODAS as abertas e as encerradas
- * nos últimos 45 dias — e espelha em os_tecnicas como as demais.
+ * Aqui se lê, só do motivo de recolhimento, TODAS as não encerradas (aberta,
+ * em execução, pendente) e as encerradas nos últimos 45 dias — e espelha em
+ * os_tecnicas como as demais. Desde 04/12/2026 pela API com token.
  */
 export async function sincronizarRecolhimento(): Promise<ResultadoSyncOs> {
-  const admin = criarClienteAdmin();
-  const { data: cfgRow } = await admin.from("integracoes_config").select("config").eq("sistema", "sgp").maybeSingle();
-  const cfg = (cfgRow?.config ?? {}) as Record<string, string>;
-  if (!cfg.painel_usuario || !cfg.painel_senha) {
-    return { ok: false, lidas: 0, gravadas: 0, erro: "credencial do painel não configurada" };
-  }
-  const base = String(cfg.base_url ?? "").replace(/\/+$/, "").replace(/\/admin$/, "");
-  const br = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Santarem" });
-  const hoje = new Date();
-  const de = new Date(hoje.getTime() - 45 * 86_400_000);
   try {
-    const painel = new PainelOs(base, cfg.painel_usuario, cfg.painel_senha);
-    const abertas = await painel.listarCom({ motivoos: MOTIVO_RECOLHIMENTO, status: "0" });
-    const encerradas = await painel.listarCom({
-      motivoos: MOTIVO_RECOLHIMENTO,
-      data_finalizacao_inicial: `${br(de)} 00:00:00`,
-      data_finalizacao_final: `${br(hoje)} 23:59:59`,
-    });
-    const porId = new Map([...abertas, ...encerradas].map((l) => [l.sgp_os_id, l]));
-    const linhas = [...porId.values()];
-    let gravadas = 0;
-    for (let i = 0; i < linhas.length; i += 200) {
-      const lote = linhas.slice(i, i + 200);
-      const { error, count } = await admin
-        .from("os_tecnicas")
-        .upsert(lote.map((l) => ({ ...l, importado_em: new Date().toISOString() })), { onConflict: "sgp_os_id", count: "exact" });
-      if (error) return { ok: false, lidas: linhas.length, gravadas, erro: error.message };
-      gravadas += count ?? lote.length;
-    }
-    return { ok: true, lidas: linhas.length, gravadas };
+    const { conectarApiSgp, listarOs, diaSantarem, completarOsEncerradas } = await import("@/lib/sgp/api-leitura");
+    const api = await conectarApiSgp();
+    const motivo = [Number(MOTIVO_RECOLHIMENTO)];
+    const listas = [];
+    // status da OS no SGP: 0 aberta, 2 em execução, 3 pendente
+    for (const status of [0, 2, 3]) listas.push(await listarOs(api, { motivo, status }));
+    listas.push(await listarOs(api, { motivo, data_finalizacao_inicio: diaSantarem(-45), data_finalizacao_fim: diaSantarem(0) }));
+    const r = await gravarOsApi(listas.flat());
+    if (r.ok) await completarOsEncerradas(api, [diaSantarem(-1), diaSantarem(0)]).catch((e) => console.error("recolhimento: bairro/serviço", e));
+    return r;
   } catch (e) {
-    return { ok: false, lidas: 0, gravadas: 0, erro: e instanceof Error ? e.message : "falha no leitor" };
+    return { ok: false, lidas: 0, gravadas: 0, erro: e instanceof Error ? e.message : "falha na leitura da API" };
   }
 }
 
 export type ResultadoSyncOs = { ok: boolean; lidas: number; gravadas: number; erro?: string };
 
-/** Busca as OS do mês no painel e espelha em os_tecnicas (upsert por sgp_os_id). */
+/**
+ * Grava em os_tecnicas (upsert por sgp_os_id) as OS lidas da API, com duas
+ * proteções para a comissão técnica (04/12/2026):
+ *
+ * 1. "Finalizado por": quando a Qualidade mexe na OS depois da baixa, a API
+ *    passa a mostrar a Qualidade como quem encerrou, enquanto o painel
+ *    mostrava o técnico (6 de 33 OS em 03/12). Baixa de técnico já gravada
+ *    (tecnico.*) nunca é trocada por outro login.
+ * 2. Auxiliares: a API traz o LOGIN (tecnico.fulano); o painel trazia o NOME,
+ *    que é como a comissão reconhece o técnico (tecnicos.nome_sgp). O login é
+ *    traduzido pelo nome que o painel gravou para ele em OS anteriores
+ *    (aprendido aqui mesmo, guardado em integracoes_config.sgp →
+ *    auxiliares_login_nome; out–dez/2026: 18 logins, 837 OS, todas iguais).
+ *    Nome já gravado pelo painel não é trocado.
+ */
+async function gravarOsApi(lidas: import("@/lib/sgp/api-leitura").OsApi[]): Promise<ResultadoSyncOs> {
+  const { linhaOs, loginsAuxiliares } = await import("@/lib/sgp/api-leitura");
+  const admin = criarClienteAdmin();
+  const agora = new Date().toISOString();
+  const porId = new Map(lidas.map((o) => [String(o.id), o]));
+  const ids = [...porId.keys()];
+
+  const antes = new Map<string, { finalizado_por: string | null; auxiliares: string | null }>();
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data } = await admin.from("os_tecnicas").select("sgp_os_id, finalizado_por, auxiliares").in("sgp_os_id", ids.slice(i, i + 300));
+    for (const r of data ?? []) antes.set(String(r.sgp_os_id), r as { finalizado_por: string | null; auxiliares: string | null });
+  }
+
+  // tradução login → nome dos auxiliares (aprende com o que o painel gravou)
+  const { data: cfgRow } = await admin.from("integracoes_config").select("config").eq("sistema", "sgp").maybeSingle();
+  const salvo = ((cfgRow?.config ?? {}) as Record<string, unknown>).auxiliares_login_nome as Record<string, string> | undefined;
+  const nomeDoLogin: Record<string, string> = { ...(salvo ?? {}) };
+  let aprendeu = false;
+  for (const [id, o] of porId) {
+    const logins = loginsAuxiliares(o.tecnicos_auxiliares);
+    const nomePainel = antes.get(id)?.auxiliares?.trim();
+    if (logins.length === 1 && nomePainel && !nomePainel.includes(".")) {
+      const k = logins[0].toLowerCase();
+      if (nomeDoLogin[k] !== nomePainel) {
+        nomeDoLogin[k] = nomePainel;
+        aprendeu = true;
+      }
+    }
+  }
+  if (aprendeu) await admin.rpc("mesclar_config", { p_sistema: "sgp", p_patch: { auxiliares_login_nome: nomeDoLogin } });
+
+  const linhas = [...porId.entries()].map(([id, o]) => {
+    const l = linhaOs(o, agora);
+    const ja = antes.get(id);
+    if (ja?.finalizado_por?.toLowerCase().startsWith("tecnico.") && !(l.finalizado_por ?? "").toLowerCase().startsWith("tecnico.")) {
+      l.finalizado_por = ja.finalizado_por;
+    }
+    const logins = loginsAuxiliares(o.tecnicos_auxiliares);
+    const nomes = logins.map((x) => nomeDoLogin[x.toLowerCase()]);
+    if (ja?.auxiliares?.trim() && (logins.length === 0 || nomes.some((n) => !n))) l.auxiliares = ja.auxiliares;
+    else l.auxiliares = logins.length ? logins.map((x, i) => nomes[i] ?? x).join(" ") : null;
+    return l;
+  });
+
+  let gravadas = 0;
+  for (let i = 0; i < linhas.length; i += 200) {
+    const lote = linhas.slice(i, i + 200);
+    const { error, count } = await admin.from("os_tecnicas").upsert(lote, { onConflict: "sgp_os_id", count: "exact" });
+    if (error) return { ok: false, lidas: linhas.length, gravadas, erro: error.message };
+    gravadas += count ?? lote.length;
+  }
+  return { ok: true, lidas: linhas.length, gravadas };
+}
+
+/** Busca as OS do mês e espelha em os_tecnicas (upsert por sgp_os_id). */
 export async function sincronizarOs(mesIso: string): Promise<ResultadoSyncOs> {
   const [ano, mes] = mesIso.slice(0, 7).split("-");
   const ultimo = new Date(Date.UTC(Number(ano), Number(mes), 0)).getUTCDate();
@@ -240,40 +293,19 @@ export async function sincronizarOs(mesIso: string): Promise<ResultadoSyncOs> {
  * OS cadastradas entre dois dias (aaaa-mm-dd, os dois inclusos), qualquer
  * status. A Operação Técnica (21/11/2026) relê assim os últimos 31 dias para o
  * quadro acompanhar agendamento, execução e encerramento.
+ *
+ * Desde 04/12/2026 pela API com token: o painel passou a exigir verificação
+ * anti-robô no login. A API não traz o check-in do técnico; bairro e serviço
+ * prestado vêm das OS encerradas ontem e hoje (completarOsEncerradas).
  */
 export async function sincronizarOsJanela(deIso: string, ateIso: string): Promise<ResultadoSyncOs> {
-  const admin = criarClienteAdmin();
-  const { data: cfgRow } = await admin
-    .from("integracoes_config")
-    .select("config")
-    .eq("sistema", "sgp")
-    .maybeSingle();
-  const cfg = (cfgRow?.config ?? {}) as Record<string, string>;
-  if (!cfg.painel_usuario || !cfg.painel_senha) {
-    return { ok: false, lidas: 0, gravadas: 0, erro: "credencial do painel não configurada" };
-  }
-  const base = String(cfg.base_url ?? "").replace(/\/+$/, "").replace(/\/admin$/, "");
-
-  const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-  const deBr = br(deIso);
-  const ateBr = br(ateIso);
-
   try {
-    const linhas = await new PainelOs(base, cfg.painel_usuario, cfg.painel_senha).listar(deBr, ateBr);
-    let gravadas = 0;
-    for (let i = 0; i < linhas.length; i += 200) {
-      const lote = linhas.slice(i, i + 200);
-      const { error, count } = await admin
-        .from("os_tecnicas")
-        .upsert(lote.map((l) => ({ ...l, importado_em: new Date().toISOString() })), {
-          onConflict: "sgp_os_id",
-          count: "exact",
-        });
-      if (error) return { ok: false, lidas: linhas.length, gravadas, erro: error.message };
-      gravadas += count ?? lote.length;
-    }
-    return { ok: true, lidas: linhas.length, gravadas };
+    const { conectarApiSgp, listarOs, diaSantarem, completarOsEncerradas } = await import("@/lib/sgp/api-leitura");
+    const api = await conectarApiSgp();
+    const r = await gravarOsApi(await listarOs(api, { data_cadastro_inicio: deIso, data_cadastro_fim: ateIso }));
+    if (r.ok) await completarOsEncerradas(api, [diaSantarem(-1), diaSantarem(0)]).catch((e) => console.error("OS: bairro/serviço", e));
+    return r;
   } catch (e) {
-    return { ok: false, lidas: 0, gravadas: 0, erro: e instanceof Error ? e.message : "falha no leitor" };
+    return { ok: false, lidas: 0, gravadas: 0, erro: e instanceof Error ? e.message : "falha na leitura da API" };
   }
 }

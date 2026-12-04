@@ -223,8 +223,11 @@ export async function rodarRotinas(orcamentoMs = 172_000) {
       restante() > 25_000
         ? await (await import("@/lib/sgp/ocorrencias")).marcarSetorInfraestrutura(janela.de, fatiaOcorrenciasOperacao(ini, 0).ateExclusivo).catch((e) => ({ ok: false, marcadas: 0, erro: String(e) }))
         : { ok: true, marcadas: 0 };
-    const erros = [os.ok ? null : `OS: ${os.erro ?? "falhou"}`, oc.ok ? null : `ocorrências: ${oc.erro ?? "falhou"}`, infra.ok ? null : `setor infraestrutura: ${infra.erro ?? "falhou"}`].filter(Boolean);
-    await registrar(admin, "operacao", ini, { ok: erros.length === 0, registros: os.lidas + oc.lidas, erro: erros.join("; ") || null });
+    // OS e ocorrências vêm da API (04/12/2026); o setor Infraestrutura ainda
+    // depende do painel do SGP — se ele falhar, fica anotado sem derrubar a rotina
+    const erros = [os.ok ? null : `OS: ${os.erro ?? "falhou"}`, oc.ok ? null : `ocorrências: ${oc.erro ?? "falhou"}`].filter(Boolean);
+    const avisoInfra = infra.ok ? null : `setor infraestrutura (painel): ${infra.erro ?? "falhou"}`;
+    await registrar(admin, "operacao", ini, { ok: erros.length === 0, registros: os.lidas + oc.lidas, erro: [...erros, avisoInfra].filter(Boolean).join("; ") || null });
     medir("operacao", ini);
 
     // recolhimento (01/12/2026): as OS de recolhimento abertas há meses não

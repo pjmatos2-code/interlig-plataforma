@@ -23,6 +23,14 @@ vi.mock("@/lib/sgp/client", async () => {
     criarClienteSgp: async (janela?: import("@/lib/sgp/api").JanelaVarredura) => new SgpApiClient(palco.cfg, janela),
   };
 });
+vi.mock("@/lib/sgp/vendedor-api", () => ({
+  identificarVendedoresApi: async () => ({ ok: true, atribuidos: 0, corrigidos: 0, semMapeamento: [] }),
+}));
+vi.mock("@/lib/sgp/api-leitura", () => ({
+  conectarApiSgp: async () => ({ chamar: async () => [] }),
+  listarContratos: async () => [],
+  diaSantarem: () => "2026-12-04",
+}));
 vi.mock("@/lib/sgp/painel", () => ({
   identificarVendedoresPainel: async () => ({ ok: true, atribuidos: 0, semMapeamento: [] }),
   PainelSgp: class {},
