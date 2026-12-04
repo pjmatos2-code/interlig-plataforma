@@ -109,8 +109,9 @@ export type OcorrenciaApi = {
 };
 
 /** ocorrências cadastradas entre dois dias (aaaa-mm-dd, os dois inclusos) */
-export function listarOcorrencias(api: ApiSgp, de: string, ate: string): Promise<OcorrenciaApi[]> {
+export function listarOcorrencias(api: ApiSgp, de: string, ate: string, filtros: Record<string, unknown> = {}): Promise<OcorrenciaApi[]> {
   return todasAsPaginas<OcorrenciaApi>(api, "/api/ura/ocorrencia/list/", "ocorrencias", {
+    ...filtros,
     data_cadastro_inicio: de,
     data_cadastro_fim: ate,
   });
@@ -183,7 +184,43 @@ export function linhaOs(o: OsApi, agora: string) {
   };
 }
 
-type OsDetalhe = { os_id: number; os_servicoprestado?: string | null; endereco_bairro?: string | null };
+type OsDetalhe = { os_id: number; os_servicoprestado?: string | null; endereco_bairro?: string | null; os_setor?: string | null };
+
+/** OS não encerradas, com o setor (rota /api/os/list/; ~4 mil OS, ~30 s) */
+export async function listarOsAbertasComSetor(api: ApiSgp): Promise<OsDetalhe[]> {
+  const r = await api.chamar<OsDetalhe[]>("/api/os/list/", { status_encerrada: 0 });
+  return Array.isArray(r) ? r : [];
+}
+
+/**
+ * Setor Infraestrutura das ocorrências pelo setor da OS ligada (04/12/2026).
+ * Marca as ocorrências cuja OS é do setor Infraestrutura e tira a marca das
+ * que estão marcadas mas cuja OS agora é de outro setor.
+ */
+export async function marcarSetorPelasOs(lista: OsDetalhe[]): Promise<number> {
+  const admin = criarClienteAdmin();
+  const infra = [...new Set(lista.filter((o) => /infraestrutura/i.test(o.os_setor ?? "")).map((o) => String(o.os_id)))];
+  const outras = [...new Set(lista.filter((o) => o.os_setor != null && !/infraestrutura/i.test(o.os_setor)).map((o) => String(o.os_id)))];
+  let marcadas = 0;
+  for (let i = 0; i < infra.length; i += 300) {
+    const { data, error } = await admin
+      .from("ocorrencias_sgp")
+      .update({ setor_sgp: "Infraestrutura" })
+      .in("sgp_os_id", infra.slice(i, i + 300))
+      .select("sgp_ocorrencia_id");
+    if (error) throw new Error(error.message);
+    marcadas += data?.length ?? 0;
+  }
+  for (let i = 0; i < outras.length; i += 300) {
+    const { error } = await admin
+      .from("ocorrencias_sgp")
+      .update({ setor_sgp: null })
+      .in("sgp_os_id", outras.slice(i, i + 300))
+      .eq("setor_sgp", "Infraestrutura");
+    if (error) throw new Error(error.message);
+  }
+  return marcadas;
+}
 
 const limparHtml = (s: string) =>
   s.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
@@ -207,6 +244,7 @@ export async function completarOsEncerradas(api: ApiSgp, dias: string[]): Promis
     const { data } = await admin.from("os_tecnicas").select("sgp_os_id").in("sgp_os_id", ids.slice(i, i + 300));
     for (const r of data ?? []) existem.add(String(r.sgp_os_id));
   }
+  await marcarSetorPelasOs(detalhes);
   const alvo = detalhes.filter((d) => existem.has(String(d.os_id)));
   const bairros = alvo.map((d) => ({ sgp_os_id: String(d.os_id), bairro: texto(d.endereco_bairro) }));
   const servicos = alvo
@@ -227,6 +265,11 @@ export async function completarOsEncerradas(api: ApiSgp, dias: string[]): Promis
 export type ContratoApi = {
   id_cliente: number;
   id_contrato: number;
+  pop_id?: number | null;
+  nome?: string | null;
+  status?: string | null;
+  data_status?: string | null;
+  motivo_status?: string | null;
   cpfcnpj: string | null;
   data_cadastro: string | null;
   vendedor: { id: number; nome: string } | null;
@@ -237,6 +280,15 @@ export async function listarContratos(api: ApiSgp, de: string, ate: string): Pro
   const r = await api.chamar<ContratoApi[] | { contratos?: ContratoApi[] }>("/api/ura/listacontrato/", {
     data_cadastro_ini: de,
     data_cadastro_fim: ate,
+  });
+  return Array.isArray(r) ? r : r.contratos ?? [];
+}
+
+/** contratos alterados entre dois dias (até ~31 dias por chamada): status, data do status e motivo */
+export async function listarContratosAlterados(api: ApiSgp, de: string, ate: string): Promise<ContratoApi[]> {
+  const r = await api.chamar<ContratoApi[] | { contratos?: ContratoApi[] }>("/api/ura/listacontrato/", {
+    data_alteracao_ini: de,
+    data_alteracao_fim: ate,
   });
   return Array.isArray(r) ? r : r.contratos ?? [];
 }

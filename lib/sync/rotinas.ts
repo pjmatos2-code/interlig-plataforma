@@ -245,17 +245,10 @@ export async function rodarRotinas(orcamentoMs = 172_000) {
       medir("recolhimento", iniR);
     }
 
-    // hora do direcionamento ao gestor técnico (21/11/2026): uma página do SGP
-    // por ocorrência de instalação/mudança ainda sem a hora; só o mês atual
-    if (restante() > 30_000) {
-      const iniD = Date.now();
-      const { lerDirecionamentos } = await import("@/lib/sgp/direcionamento");
-      const d = await lerDirecionamentos(admin, { limite: 30, orcamentoMs: Math.min(45_000, restante() - 20_000) }).catch((e) => ({
-        ok: false, abertas: 0, gravadas: 0, erro: String(e),
-      }));
-      if (d.abertas > 0 || !d.ok) await registrar(admin, "direcionamento", iniD, { ok: d.ok, registros: d.gravadas, erro: d.ok ? null : d.erro ?? "falhou" });
-      medir("direcionamento", iniD);
-    }
+    // hora do direcionamento ao gestor técnico: desde 04/12/2026 vem do
+    // acompanhamento de 5 em 5 min (lib/sgp/acompanhamento.ts). O leitor da
+    // página da ocorrência no painel (lib/sgp/direcionamento.ts) ficou parado
+    // com a verificação anti-robô do login do SGP.
   }
 
   // base das unidades (27/11/2026): relatório Crescimento do SGP, 1x/dia —

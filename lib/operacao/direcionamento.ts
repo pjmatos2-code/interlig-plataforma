@@ -106,3 +106,36 @@ export function direcionamentoDaPagina(html: string, fallback: { criadaEm: strin
   if (ehGestor(fallback.responsavel)) return { em: fallback.criadaEm, para: fallback.responsavel!.trim().toLowerCase(), origem: "abertura" };
   return null;
 }
+
+/**
+ * Direcionamento pelo acompanhamento da API (04/12/2026). O painel do SGP
+ * (registro de alterações da ocorrência) passou a exigir verificação
+ * anti-robô; a API só mostra o responsável ATUAL. A plataforma lê as
+ * ocorrências de instalação de 5 em 5 min e carimba a hora em que viu o
+ * gestor técnico pela primeira vez:
+ *  - ocorrência nova que já nasce com o gestor (vista até 20 min depois de
+ *    criada): hora da criação, origem "abertura";
+ *  - o responsável virou gestor entre duas leituras próximas (a anterior há
+ *    até 20 min, ainda sem gestor): meio do intervalo, origem "acompanhamento";
+ *  - fora disso não carimba (melhor sem hora do que com hora errada).
+ */
+export const JANELA_ACOMPANHAMENTO_MS = 20 * 60_000;
+
+export function carimboDirecionamento(
+  antes: { responsavel: string | null; lido_em: string | null; direcionada_em: string | null } | undefined,
+  agora: { responsavel: string | null; criada_em: string | null },
+  instante: number
+): { em: string; para: string; origem: "abertura" | "acompanhamento" } | null {
+  if (antes?.direcionada_em) return null;
+  if (!ehGestor(agora.responsavel)) return null;
+  const para = (agora.responsavel ?? "").trim().toLowerCase();
+  const criada = agora.criada_em ? Date.parse(agora.criada_em) : NaN;
+  if (!antes) {
+    if (Number.isFinite(criada) && instante - criada <= JANELA_ACOMPANHAMENTO_MS) return { em: new Date(criada).toISOString(), para, origem: "abertura" };
+    return null;
+  }
+  if (ehGestor(antes.responsavel)) return null; // já era gestor antes: não vimos a troca
+  const lido = antes.lido_em ? Date.parse(antes.lido_em) : NaN;
+  if (!Number.isFinite(lido) || instante - lido > JANELA_ACOMPANHAMENTO_MS) return null;
+  return { em: new Date(Math.round((lido + instante) / 2)).toISOString(), para, origem: "acompanhamento" };
+}

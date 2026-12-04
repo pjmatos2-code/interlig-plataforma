@@ -26,6 +26,9 @@ vi.mock("@/lib/sgp/client", async () => {
 vi.mock("@/lib/sgp/vendedor-api", () => ({
   identificarVendedoresApi: async () => ({ ok: true, atribuidos: 0, corrigidos: 0, semMapeamento: [] }),
 }));
+vi.mock("@/lib/sgp/acompanhamento", () => ({
+  acompanharSgp: async () => ({ ok: true, registros: 0 }),
+}));
 vi.mock("@/lib/sgp/api-leitura", () => ({
   conectarApiSgp: async () => ({ chamar: async () => [] }),
   listarContratos: async () => [],

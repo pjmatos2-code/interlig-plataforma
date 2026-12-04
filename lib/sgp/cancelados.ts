@@ -1,46 +1,75 @@
 import "server-only";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
-import { PainelSgp } from "@/lib/sgp/painel";
 
 /**
  * Cancelamentos oficiais (10/10/2026). A API da URA não informa QUANDO o
  * contrato foi cancelado — o sync carimba a data em que percebeu a mudança, e
- * antes carimbava a data da venda. Esta rotina lê o relatório "Contratos
- * Cancelados" do SGP e corrige data e motivo em `contratos`, guardando também
- * a situação anterior (Ativo = pediu para sair; Suspenso = débito).
+ * antes carimbava a data da venda. Esta rotina lê os cancelamentos do SGP e
+ * corrige data e motivo em `contratos`, guardando também a situação anterior
+ * (Ativo = pediu para sair; Suspenso = débito).
+ *
+ * Desde 04/12/2026 pela API com token (o relatório "Contratos Cancelados" do
+ * painel passou a exigir verificação anti-robô): a lista de contratos por data
+ * de alteração traz o status, a data/hora do status e o motivo. Conferido com
+ * o relatório de novembro: 216 de 217 com a mesma data e o mesmo motivo.
+ * A API não traz a situação anterior nem quem cancelou: a situação anterior é
+ * a que a plataforma ainda tem do contrato (o acompanhamento de 5 em 5 min lê
+ * os cancelamentos do dia antes da varredura de contratos mudar o status);
+ * o que já estava gravado não é apagado.
  */
 
-const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-const iso = (br: string) => `${br.slice(6, 10)}-${br.slice(3, 5)}-${br.slice(0, 2)}`;
+const somarDias = (dia: string, n: number) => new Date(Date.parse(`${dia}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
+const STATUS_PLATAFORMA: Record<string, string> = { ativo: "Ativo", suspenso: "Suspenso", inativo: "Inativo", novo: "Novo" };
+
+/** de/ate em aaaa-mm-dd (inclusivos); o período é lido em trechos de até 30 dias (limite da API) */
 export async function atualizarCancelamentos(
   de: string,
   ate: string,
-  painelPronto?: PainelSgp
+  _painel?: unknown
 ): Promise<{ ok: boolean; lidos: number; corrigidos: number; erro?: string }> {
+  void _painel;
   const admin = criarClienteAdmin();
   try {
-    let painel = painelPronto;
-    if (!painel) {
-      const { data: cfgRow } = await admin.from("integracoes_config").select("config").eq("sistema", "sgp").maybeSingle();
-      const cfg = (cfgRow?.config ?? {}) as Record<string, string>;
-      if (!cfg.painel_usuario || !cfg.painel_senha) {
-        return { ok: false, lidos: 0, corrigidos: 0, erro: "credencial do painel do SGP não configurada" };
-      }
-      const base = String(cfg.base_url ?? "").replace(/\/+$/, "").replace(/\/admin$/, "");
-      painel = new PainelSgp(base, cfg.painel_usuario, cfg.painel_senha);
+    const { conectarApiSgp, listarContratosAlterados } = await import("@/lib/sgp/api-leitura");
+    const api = await conectarApiSgp();
+    const lidos: import("@/lib/sgp/api-leitura").ContratoApi[] = [];
+    for (let ini = de; ini <= ate; ) {
+      const fimTrecho = somarDias(ini, 29) < ate ? somarDias(ini, 29) : ate;
+      lidos.push(...(await listarContratosAlterados(api, ini, fimTrecho)));
+      ini = somarDias(fimTrecho, 1);
     }
-    const linhas = await painel.linhasRelatorioCancelados(br(de), br(ate));
+    const linhas = lidos
+      .filter((c) => /cancelad/i.test(c.status ?? "") && c.data_status && c.data_status.slice(0, 10) >= de && c.data_status.slice(0, 10) <= ate)
+      .map((c) => ({ contrato: String(c.id_contrato), data: c.data_status!.slice(0, 10), motivo: (c.motivo_status ?? "").trim(), cliente: (c.nome ?? "").trim() }));
+
+    // o que já está gravado (situação anterior e usuário do relatório antigo) e o status atual na plataforma
+    const ids0 = [...new Set(linhas.map((l) => l.contrato))];
+    const gravado = new Map<string, { status_anterior: string | null; usuario: string | null }>();
+    const statusAtual = new Map<string, string>();
+    for (let i = 0; i < ids0.length; i += 300) {
+      const parte = ids0.slice(i, i + 300);
+      const [{ data: ja }, { data: cts }] = await Promise.all([
+        admin.from("cancelamentos_sgp").select("sgp_contrato_id, data_cancelamento, status_anterior, usuario").in("sgp_contrato_id", parte),
+        admin.from("contratos").select("sgp_contrato_id, status").in("sgp_contrato_id", parte),
+      ]);
+      for (const r of ja ?? []) gravado.set(`${r.sgp_contrato_id}|${r.data_cancelamento}`, r as { status_anterior: string | null; usuario: string | null });
+      for (const c of cts ?? []) statusAtual.set(String(c.sgp_contrato_id), String(c.status ?? ""));
+    }
     const agora = new Date().toISOString();
-    const registros = linhas.map((l) => ({
-      sgp_contrato_id: l.contrato,
-      data_cancelamento: iso(l.data),
-      motivo: l.motivo || null,
-      usuario: l.usuario || null,
-      status_anterior: l.anterior || null,
-      cliente: l.cliente || null,
-      lido_em: agora,
-    }));
+    const registros = linhas.map((l) => {
+      const ja = gravado.get(`${l.contrato}|${l.data}`);
+      const naPlataforma = STATUS_PLATAFORMA[(statusAtual.get(l.contrato) ?? "").toLowerCase()] ?? null;
+      return {
+        sgp_contrato_id: l.contrato,
+        data_cancelamento: l.data,
+        motivo: l.motivo || null,
+        usuario: ja?.usuario ?? null,
+        status_anterior: ja?.status_anterior ?? naPlataforma,
+        cliente: l.cliente || null,
+        lido_em: agora,
+      };
+    });
     for (let i = 0; i < registros.length; i += 500) {
       const { error } = await admin
         .from("cancelamentos_sgp")

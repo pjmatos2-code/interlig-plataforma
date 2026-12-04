@@ -219,8 +219,10 @@ export type ResultadoSyncOs = { ok: boolean; lidas: number; gravadas: number; er
  *
  * 1. "Finalizado por": quando a Qualidade mexe na OS depois da baixa, a API
  *    passa a mostrar a Qualidade como quem encerrou, enquanto o painel
- *    mostrava o técnico (6 de 33 OS em 03/12). Baixa de técnico já gravada
- *    (tecnico.*) nunca é trocada por outro login.
+ *    mostrava o técnico (6 de 33 OS em 03/12). Vale quem a API mostra na
+ *    primeira leitura depois da baixa — o acompanhamento de 5 em 5 min
+ *    (lib/sgp/acompanhamento.ts) lê as OS encerradas no dia — e não muda
+ *    enquanto a data da baixa for a mesma.
  * 2. Auxiliares: a API traz o LOGIN (tecnico.fulano); o painel trazia o NOME,
  *    que é como a comissão reconhece o técnico (tecnicos.nome_sgp). O login é
  *    traduzido pelo nome que o painel gravou para ele em OS anteriores
@@ -228,17 +230,17 @@ export type ResultadoSyncOs = { ok: boolean; lidas: number; gravadas: number; er
  *    auxiliares_login_nome; out–dez/2026: 18 logins, 837 OS, todas iguais).
  *    Nome já gravado pelo painel não é trocado.
  */
-async function gravarOsApi(lidas: import("@/lib/sgp/api-leitura").OsApi[]): Promise<ResultadoSyncOs> {
+export async function gravarOsApi(lidas: import("@/lib/sgp/api-leitura").OsApi[]): Promise<ResultadoSyncOs> {
   const { linhaOs, loginsAuxiliares } = await import("@/lib/sgp/api-leitura");
   const admin = criarClienteAdmin();
   const agora = new Date().toISOString();
   const porId = new Map(lidas.map((o) => [String(o.id), o]));
   const ids = [...porId.keys()];
 
-  const antes = new Map<string, { finalizado_por: string | null; auxiliares: string | null }>();
+  const antes = new Map<string, { finalizado_por: string | null; auxiliares: string | null; encerrada_em: string | null }>();
   for (let i = 0; i < ids.length; i += 300) {
-    const { data } = await admin.from("os_tecnicas").select("sgp_os_id, finalizado_por, auxiliares").in("sgp_os_id", ids.slice(i, i + 300));
-    for (const r of data ?? []) antes.set(String(r.sgp_os_id), r as { finalizado_por: string | null; auxiliares: string | null });
+    const { data } = await admin.from("os_tecnicas").select("sgp_os_id, finalizado_por, auxiliares, encerrada_em").in("sgp_os_id", ids.slice(i, i + 300));
+    for (const r of data ?? []) antes.set(String(r.sgp_os_id), r as { finalizado_por: string | null; auxiliares: string | null; encerrada_em: string | null });
   }
 
   // tradução login → nome dos auxiliares (aprende com o que o painel gravou)
@@ -262,8 +264,12 @@ async function gravarOsApi(lidas: import("@/lib/sgp/api-leitura").OsApi[]): Prom
   const linhas = [...porId.entries()].map(([id, o]) => {
     const l = linhaOs(o, agora);
     const ja = antes.get(id);
-    if (ja?.finalizado_por?.toLowerCase().startsWith("tecnico.") && !(l.finalizado_por ?? "").toLowerCase().startsWith("tecnico.")) {
-      l.finalizado_por = ja.finalizado_por;
+    // "finalizado por" é de quem deu a baixa: vale o que foi visto na hora do
+    // encerramento. Enquanto a data da baixa for a mesma, não troca (a
+    // Qualidade mexe depois e a API passa a mostrá-la); baixa nova, relê.
+    const jaFinal = (ja?.finalizado_por ?? "").trim();
+    if (jaFinal && jaFinal !== "-" && l.encerrada_em && ja?.encerrada_em && Date.parse(ja.encerrada_em) === Date.parse(l.encerrada_em)) {
+      l.finalizado_por = jaFinal;
     }
     const logins = loginsAuxiliares(o.tecnicos_auxiliares);
     const nomes = logins.map((x) => nomeDoLogin[x.toLowerCase()]);

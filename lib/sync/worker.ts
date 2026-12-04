@@ -145,6 +145,18 @@ export async function executarSync(): Promise<ResultadoSync> {
     }
   }
 
+  // ---------- acompanhamento do SGP de 5 em 5 min (04/12/2026) ----------
+  // check-in, quem deu a baixa, direcionamento ao gestor e cancelamentos do
+  // dia: a API mostra só o estado atual, então a plataforma anota quando muda
+  // (ver lib/sgp/acompanhamento.ts). Substitui o histórico que vinha do painel.
+  if (sgp.modo === "real") {
+    const run = await iniciarRun(admin, "acompanhamento_sgp");
+    const { acompanharSgp } = await import("@/lib/sgp/acompanhamento");
+    const r = await acompanharSgp();
+    await finalizarRun(admin, run, r.ok ? "sucesso" : "erro", r.registros, r.ok ? undefined : r.erro);
+    execucoes.push({ entidade: "acompanhamento_sgp" as Entidade, registros: r.registros, status: r.ok ? "sucesso" : "erro", ...(r.ok ? {} : { erro: r.erro }) });
+  }
+
   // de/para de origem (PRD 3.10)
   const { data: mapa } = await admin.from("origem_map").select("valor_sgp, categoria");
   const origem = (valor: string | null) =>
