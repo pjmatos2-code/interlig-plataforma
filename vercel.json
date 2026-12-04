@@ -9,6 +9,14 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/sync/base-unidades",
+      "schedule": "5 3 * * *"
+    },
+    {
+      "path": "/api/sync/base-unidades",
+      "schedule": "35 3 * * *"
+    },
+    {
       "path": "/api/relatorios/rotina",
       "schedule": "0 11 * * 1"
     },

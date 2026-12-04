@@ -23,7 +23,13 @@ const ROTAS_LEITURA = new Set([
 
 export type ApiSgp = { chamar: <T>(rota: string, corpo?: Record<string, unknown>) => Promise<T> };
 
-export async function conectarApiSgp(): Promise<ApiSgp> {
+/**
+ * `timeoutMs`/`tentativas`: a lista de contratos ativos (~9 mil, sem paginação
+ * nem filtro de POP na API) leva ~90 s — só a base das unidades usa mais folga.
+ */
+export async function conectarApiSgp(opcoes: { timeoutMs?: number; tentativas?: number } = {}): Promise<ApiSgp> {
+  const timeoutMs = opcoes.timeoutMs ?? 60_000;
+  const tentativas = Math.max(1, opcoes.tentativas ?? 3);
   const admin = criarClienteAdmin();
   const { data } = await admin.from("integracoes_config").select("config").eq("sistema", "sgp").maybeSingle();
   const cfg = (data?.config ?? {}) as Record<string, string>;
@@ -38,13 +44,13 @@ export async function conectarApiSgp(): Promise<ApiSgp> {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ token: cfg.token, app: cfg.app, ...corpo }),
-            signal: AbortSignal.timeout(60_000),
+            signal: AbortSignal.timeout(timeoutMs),
             cache: "no-store",
           });
           if (!r.ok) throw new Error(`SGP ${rota} respondeu ${r.status}`);
           return (await r.json()) as T;
         } catch (e) {
-          if (tentativa >= 2) throw e;
+          if (tentativa >= tentativas - 1) throw e;
           await new Promise((ok) => setTimeout(ok, 1500));
         }
       }
@@ -290,6 +296,12 @@ export async function listarContratosAlterados(api: ApiSgp, de: string, ate: str
     data_alteracao_ini: de,
     data_alteracao_fim: ate,
   });
+  return Array.isArray(r) ? r : r.contratos ?? [];
+}
+
+/** contratos num status do SGP (1 Ativo, 4 Suspenso): lista inteira, numa chamada só (~90 s para os ativos) */
+export async function listarContratosPorStatus(api: ApiSgp, status: number): Promise<ContratoApi[]> {
+  const r = await api.chamar<ContratoApi[] | { contratos?: ContratoApi[] }>("/api/ura/listacontrato/", { status });
   return Array.isArray(r) ? r : r.contratos ?? [];
 }
 
