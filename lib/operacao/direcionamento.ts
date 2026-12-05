@@ -87,7 +87,7 @@ export function responsavelPreenchido(acao: string): string | null {
   return m ? m[2] : null;
 }
 
-export type Direcionamento = { em: string; para: string; origem: "registro" | "abertura" };
+export type Direcionamento = { em: string; para: string; origem: "registro" | "abertura" | "acompanhamento" };
 
 /**
  * Primeira vez que o responsável passou a ser um gestor técnico. Sem essa
