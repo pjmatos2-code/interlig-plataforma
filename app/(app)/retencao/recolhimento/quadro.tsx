@@ -355,8 +355,8 @@ export function QuadroRecolhimento({ quadro, baseSgp }: { quadro: Quadro; baseSg
       )}
 
       <p className="text-xs text-muted-foreground">
-        A plataforma sugere a coluna pelo SGP (texto do encerramento da OS e fatura paga depois da visita), mas só conta na comissão o que for
-        confirmado aqui. Recolhido exige OS encerrada; reativação exige pagamento até 30 dias depois da visita e 30 dias de
+        OS encerrada com termo de devolução no SGP conta como recolhido sozinha. As demais a plataforma sugere pelo SGP (texto do
+        encerramento e fatura paga depois da visita), e só contam depois de confirmadas aqui. Reativação exige pagamento até 30 dias depois da visita e 30 dias de
         serviço ativo, e paga no mês em que completa os 30 dias.
       </p>
     </div>
@@ -467,6 +467,9 @@ function CardOs({
           {c.alertaRecolhido}
         </p>
       )}
+      {c.validadoPorTermo && (
+        <p className="mt-1.5 text-[11px] text-muted-foreground">Validado pelo termo de devolução no SGP</p>
+      )}
       {c.decididoPor && (
         <p className="mt-1.5 text-[11px] text-muted-foreground">
           Confirmado por {c.decididoPor}
@@ -496,7 +499,7 @@ function CardOs({
             {CURTO[d]}
           </button>
         ))}
-        {c.coluna !== "direcionada" && (
+        {c.coluna !== "direcionada" && !c.validadoPorTermo && (
           <button
             type="button"
             disabled={ocupado}

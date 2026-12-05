@@ -91,6 +91,8 @@ export type CardRecolhimento = {
   observacao: string | null;
   /** só para reativados: paga no mês X ou o motivo de ainda não pagar */
   reativacao: { paga: true; competencia: string } | { paga: false; motivo: string } | null;
+  /** recolhido validado pelo termo de devolução do SGP, sem precisar confirmar */
+  validadoPorTermo: boolean;
   /** recolhido confirmado que não conta (OS ainda aberta) */
   alertaRecolhido: string | null;
 };
@@ -162,7 +164,10 @@ async function montarCards(admin: Admin, linhas: Record<string, unknown>[]): Pro
       contrato && visita ? (pagamentosPor.get(contrato.id) ?? []).filter((d) => d >= visita).sort()[0] ?? null : null;
     const leitura = lerServicoPrestado(o.servico_prestado as string | null);
     const ativo = contrato?.status === "ativo";
-    const coluna = l.coluna as Coluna;
+    // termo de devolução no encerramento valida o recolhido (decisão do Paulo, 05/12/2026):
+    // a OS ainda não decidida vai sozinha para "recolhido"; a retenção pode mover para outra coluna
+    const validadoPorTermo = l.coluna === "direcionada" && fechada && leitura === "termo";
+    const coluna = validadoPorTermo ? "recolhido" : (l.coluna as Coluna);
 
     // sugestão do SGP (só para OS encerrada ainda sem decisão)
     let sugestao: Coluna | null = null;
@@ -189,6 +194,7 @@ async function montarCards(admin: Admin, linhas: Record<string, unknown>[]): Pro
       pagamentoApos,
       coluna,
       sugestao: coluna === "direcionada" ? sugestao : null,
+      validadoPorTermo,
       decididoPor: l.decidido_por ? nomePor.get(l.decidido_por as string) ?? null : null,
       decididoEm: (l.decidido_em as string | null) ?? null,
       observacao: (l.observacao as string | null) ?? null,
@@ -226,7 +232,8 @@ export async function quadroRecolhimento(mesIso?: string): Promise<QuadroRecolhi
   const vigente = competencia >= INICIO_RECOLHIMENTO;
   const direcionadas = cards.length;
   // check-in não é exigido no recolhimento (decisão do Paulo, 05/12/2026): a visita é
-  // rápida e a API do SGP não traz o check-in; vale a OS encerrada + confirmação da retenção
+  // rápida e a API do SGP não traz o check-in; vale a OS encerrada com o termo de
+  // devolução ou o recolhido confirmado pela retenção
   const recolhidos = cards.filter((c) => c.coluna === "recolhido" && c.encerrada).length;
   const taxaPct = direcionadas ? (recolhidos / direcionadas) * 100 : 0;
   const faixa = faixaRecolhimento(taxaPct);

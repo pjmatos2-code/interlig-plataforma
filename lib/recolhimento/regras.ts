@@ -7,8 +7,9 @@
  * 2. Reativação: cliente em recolhimento que paga até 30 dias depois da visita
  *    e fica 30 dias ativo — R$ 10, pago no mês em que completa os 30 dias.
  *
- * Só conta o que a coordenadora de retenção confirmou no quadro; a sugestão
- * vinda do SGP é ajuda, não pagamento.
+ * Recolhido conta pela OS encerrada com termo de devolução no SGP (05/12/2026,
+ * sem exigir check-in) ou pela confirmação da retenção no quadro; as demais
+ * sugestões vindas do SGP são ajuda, não pagamento.
  */
 
 export const INICIO_RECOLHIMENTO = "2026-12-01";
