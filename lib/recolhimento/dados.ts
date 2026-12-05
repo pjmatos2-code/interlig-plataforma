@@ -91,7 +91,7 @@ export type CardRecolhimento = {
   observacao: string | null;
   /** só para reativados: paga no mês X ou o motivo de ainda não pagar */
   reativacao: { paga: true; competencia: string } | { paga: false; motivo: string } | null;
-  /** recolhido confirmado que não conta (OS aberta ou sem check-in) */
+  /** recolhido confirmado que não conta (OS ainda aberta) */
   alertaRecolhido: string | null;
 };
 
@@ -196,9 +196,7 @@ async function montarCards(admin: Admin, linhas: Record<string, unknown>[]): Pro
       alertaRecolhido:
         coluna === "recolhido" && !fechada
           ? "OS ainda aberta no SGP — só conta depois de encerrada"
-          : coluna === "recolhido" && !comCheckin
-            ? "OS sem check-in no endereço — não conta"
-            : null,
+          : null,
     };
   });
 }
@@ -227,7 +225,9 @@ export async function quadroRecolhimento(mesIso?: string): Promise<QuadroRecolhi
 
   const vigente = competencia >= INICIO_RECOLHIMENTO;
   const direcionadas = cards.length;
-  const recolhidos = cards.filter((c) => c.coluna === "recolhido" && c.encerrada && c.comCheckin).length;
+  // check-in não é exigido no recolhimento (decisão do Paulo, 05/12/2026): a visita é
+  // rápida e a API do SGP não traz o check-in; vale a OS encerrada + confirmação da retenção
+  const recolhidos = cards.filter((c) => c.coluna === "recolhido" && c.encerrada).length;
   const taxaPct = direcionadas ? (recolhidos / direcionadas) * 100 : 0;
   const faixa = faixaRecolhimento(taxaPct);
   const valorRecolhimento = vigente && faixa ? faixa.valor * recolhidos : 0;

@@ -356,7 +356,7 @@ export function QuadroRecolhimento({ quadro, baseSgp }: { quadro: Quadro; baseSg
 
       <p className="text-xs text-muted-foreground">
         A plataforma sugere a coluna pelo SGP (texto do encerramento da OS e fatura paga depois da visita), mas só conta na comissão o que for
-        confirmado aqui. Recolhido exige OS encerrada com check-in; reativação exige pagamento até 30 dias depois da visita e 30 dias de
+        confirmado aqui. Recolhido exige OS encerrada; reativação exige pagamento até 30 dias depois da visita e 30 dias de
         serviço ativo, e paga no mês em que completa os 30 dias.
       </p>
     </div>
@@ -461,7 +461,6 @@ function CardOs({
             : `Reativação ainda não paga: ${c.reativacao.motivo}`}
         </p>
       )}
-      {c.encerrada && !c.comCheckin && <p className="mt-1.5 text-xs text-yellow-700">OS encerrada sem check-in no endereço</p>}
       {c.alertaRecolhido && (
         <p className="mt-1.5 flex items-center gap-1 text-xs text-farol-vermelho">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
