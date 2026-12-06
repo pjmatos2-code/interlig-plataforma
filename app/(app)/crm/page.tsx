@@ -547,7 +547,7 @@ export default async function CrmPage({
       </div>
 
       {/* quadro: ocupa o resto da tela; cada coluna rola sozinha */}
-      <div className="min-h-0 flex-1 px-4 pb-4 pt-3 lg:px-6">
+      <div className="min-h-0 flex-1 px-4 pb-6 pt-3 lg:px-6 lg:pb-8">
         <div className="flex h-full snap-x snap-mandatory gap-3 overflow-x-auto pb-1 lg:snap-none">
           {colunas.map((etapa) => {
             const e = ETAPAS[etapa === "proposta" && filtros.foraDaConversao ? "pre_cadastro" : etapa];
