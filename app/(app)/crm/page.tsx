@@ -345,7 +345,7 @@ export default async function CrmPage({
     );
 
   return (
-    <div className="crm-marinho -m-4 flex min-h-[calc(100dvh-3.5rem)] flex-col bg-[#07152F] text-[#F8FAFC] lg:sticky lg:top-14 lg:-m-6 lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden">
+    <div className="crm-marinho -m-4 flex min-h-[calc(100dvh-3.5rem)] flex-col bg-[#07152F] text-[#F8FAFC] lg:-m-6 lg:min-h-[calc(100%+3rem)]">
       <div className="shrink-0 space-y-3 px-4 pt-4 lg:px-6">
         {/* cabeçalho */}
         <div className="flex flex-wrap items-center gap-3">
@@ -547,7 +547,7 @@ export default async function CrmPage({
       </div>
 
       {/* quadro: ocupa o resto da tela; cada coluna rola sozinha */}
-      <div className="min-h-0 flex-1 px-4 pb-6 pt-3 lg:px-6 lg:pb-8">
+      <div className="min-h-0 flex-1 px-4 pb-6 pt-3 lg:h-[calc(100dvh+0.75rem)] lg:flex-[1_0_auto] lg:px-6 lg:pb-8">
         <div className="flex h-full snap-x snap-mandatory gap-3 overflow-x-auto pb-1 lg:snap-none">
           {colunas.map((etapa) => {
             const e = ETAPAS[etapa === "proposta" && filtros.foraDaConversao ? "pre_cadastro" : etapa];
