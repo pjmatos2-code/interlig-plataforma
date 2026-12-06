@@ -345,7 +345,7 @@ export default async function CrmPage({
     );
 
   return (
-    <div className="crm-marinho -m-4 flex min-h-[calc(100dvh-3.5rem)] flex-col bg-[#07152F] text-[#F8FAFC] lg:-m-6 lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden">
+    <div className="crm-marinho -m-4 flex min-h-[calc(100dvh-3.5rem)] flex-col bg-[#07152F] text-[#F8FAFC] lg:sticky lg:top-14 lg:-m-6 lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden">
       <div className="shrink-0 space-y-3 px-4 pt-4 lg:px-6">
         {/* cabeçalho */}
         <div className="flex flex-wrap items-center gap-3">
