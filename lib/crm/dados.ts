@@ -88,31 +88,6 @@ export type DadosCrm = {
     reconciliacao: ReturnType<typeof taxaReconciliacao>;
   };
   funilEtapas: EtapaFunil[];
-  atencao: {
-    semContato48h: number;
-    retornosVencidos: number;
-    semVendedor: number;
-    fechadasHoje: number;
-  };
-  retornosHoje: CartaoTicket[];
-  retornosVencidos: CartaoTicket[];
-  fechadosMes: {
-    quantidade: number;
-    valor: number;
-    ultimas: { id: string; cliente: string; valor: number }[];
-  };
-  perdidosPeriodo: number;
-  /** fechados no período por motivo que não conta na conversão nem nos perdidos (17/11/2026) */
-  foraDaConversaoPeriodo: { total: number; porMotivo: { motivo: string; quantidade: number }[] };
-  /** vendidas do período SEM a consulta Consult Center (disciplina 01/10) */
-  vendidasSemConsulta: number;
-  rodape: {
-    receitaSemana: number;
-    receitaSemanaDeltaPct: number | null;
-    vendedorasComVenda: number;
-    vendedorasTotal: number;
-    maiorTicketMedio: { nome: string; valor: number } | null;
-  };
   followupsHoje: CartaoTicket[];
   colunas: Record<EtapaTicket, CartaoTicket[]>;
   motivosPerda: { motivo: string; quantidade: number }[];
@@ -165,7 +140,6 @@ export async function carregarCrm(
   const supabase = criarClienteServidor();
   const agora = new Date().toISOString();
   const hoje = agora.slice(0, 10);
-  const inicioMes = `${hoje.slice(0, 7)}-01`;
 
   // Venda convertida conta no período da VENDA (data_venda do contrato), não
   // no dia em que o ticket foi fechado — a reconciliação/backfill pode fechar
@@ -181,7 +155,6 @@ export async function carregarCrm(
     { data: abertosBrutos },
     { data: fechadosBrutos },
     { data: fechadosAntBrutos },
-    { data: fechadosMesBrutos },
   ] = await Promise.all([
     supabase.from("tickets").select(CAMPOS).neq("etapa", "fechado").limit(1000),
     supabase
@@ -199,14 +172,6 @@ export async function carregarCrm(
       .gte("fechado_em", `${comFolga(periodo.deAnterior, -10)}T00:00:00`)
       .lte("fechado_em", `${comFolga(periodo.ateAnterior, 10)}T23:59:59.999`)
       .limit(1000),
-    supabase
-      .from("tickets")
-      .select("id, cliente_nome, valor_estimado, fechado_em, desfecho, contratos!tickets_contrato_id_fkey(data_venda)")
-      .eq("etapa", "fechado")
-      .eq("desfecho", "convertido")
-      .gte("fechado_em", `${comFolga(inicioMes, -10)}T00:00:00`)
-      .order("fechado_em", { ascending: false })
-      .limit(1000),
   ]);
 
   const todosAbertos = (abertosBrutos ?? []) as unknown as Bruto[];
@@ -216,7 +181,6 @@ export async function carregarCrm(
   });
 
   // ---------- filtros do painel (aplicados aos abertos e às perdidas) ----------
-  const agora48h = Date.parse(agora) - 48 * 3_600_000;
   const agora24h = Date.parse(agora) - 24 * 3_600_000;
   const semAcento = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const casaFiltro = (t: Bruto): boolean => {
@@ -435,103 +399,9 @@ export async function carregarCrm(
         : Math.round((acumulado[i + 1] / acumulado[i]) * 100),
   }));
 
-  // atenção necessária + retornos
-  const retornosHoje = abertos
-    .filter((t) => t.followup_em && t.followup_em.slice(0, 10) === hoje)
-    .map(paraCartao)
-    .sort((a, b) => (a.followup_em! < b.followup_em! ? -1 : 1));
-  const retornosVencidos = abertos
-    .filter((t) => t.followup_em && t.followup_em.slice(0, 10) < hoje)
-    .map(paraCartao)
-    .sort((a, b) => (a.followup_em! < b.followup_em! ? -1 : 1));
-  const atencao = {
-    semContato48h: abertos.filter((t) => Date.parse(t.atualizado_em) <= agora48h).length,
-    retornosVencidos: retornosVencidos.length,
-    semVendedor: emRisco.semVendedor,
-    fechadasHoje: fechados.filter(
-      (t) => t.desfecho === "convertido" && (t.fechado_em ?? "").slice(0, 10) === hoje
-    ).length,
-  };
-
-  // fechados no mês corrente (independe do filtro de período)
-  const fm = (
-    (fechadosMesBrutos ?? []) as unknown as {
-      id: string; cliente_nome: string; valor_estimado: number | null;
-      fechado_em: string | null; desfecho: string | null; contratos: { data_venda: string | null } | null;
-    }[]
-  ).filter((t) => dataRef(t) >= inicioMes);
-  const fechadosMes = {
-    quantidade: fm.length,
-    valor: fm.reduce((s2, t) => s2 + (t.valor_estimado ?? 0), 0),
-    ultimas: fm.slice(0, 3).map((t) => ({
-      id: t.id,
-      cliente: t.cliente_nome.split(/\s+/)[0] ?? t.cliente_nome,
-      valor: t.valor_estimado ?? 0,
-    })),
-  };
-
-  // rodapé: números reais de venda (contratos), no escopo da RLS
-  const inicioSemanaIso = (() => {
-    const d = new Date(`${hoje}T00:00:00Z`);
-    const dia = d.getUTCDay();
-    d.setUTCDate(d.getUTCDate() - ((dia + 6) % 7));
-    return d.toISOString().slice(0, 10);
-  })();
-  const semanaAntIso = (() => {
-    const d = new Date(`${inicioSemanaIso}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() - 7);
-    return d.toISOString().slice(0, 10);
-  })();
-  const [{ data: vendasSemana }, { data: vendasSemanaAnt }, { data: vendasMesContratos }, { data: vendedorasAtivas }] =
-    await Promise.all([
-      supabase
-        .from("contratos")
-        .select("valor_mensalidade")
-        .gte("data_venda", inicioSemanaIso)
-        .neq("status", "cancelado")
-        .limit(2000),
-      supabase
-        .from("contratos")
-        .select("valor_mensalidade")
-        .gte("data_venda", semanaAntIso)
-        .lt("data_venda", inicioSemanaIso)
-        .neq("status", "cancelado")
-        .limit(2000),
-      supabase
-        .from("contratos")
-        .select("vendedor_id, valor_mensalidade, vendedores(nome)")
-        .gte("data_venda", inicioMes)
-        .neq("status", "cancelado")
-        .not("vendedor_id", "is", null)
-        .limit(2000),
-      supabase.from("vendedores").select("id").eq("ativo", true),
-    ]);
-  const receitaSemana = (vendasSemana ?? []).reduce((s2, c) => s2 + Number(c.valor_mensalidade ?? 0), 0);
-  const receitaAnt = (vendasSemanaAnt ?? []).reduce((s2, c) => s2 + Number(c.valor_mensalidade ?? 0), 0);
-  const porVend = new Map<string, { nome: string; total: number; qtd: number }>();
-  for (const c of (vendasMesContratos ?? []) as unknown as { vendedor_id: string; valor_mensalidade: number; vendedores: { nome: string } | null }[]) {
-    const g = porVend.get(c.vendedor_id) ?? { nome: c.vendedores?.nome ?? "—", total: 0, qtd: 0 };
-    g.total += Number(c.valor_mensalidade ?? 0);
-    g.qtd += 1;
-    porVend.set(c.vendedor_id, g);
-  }
-  let maiorTicketMedio: DadosCrm["rodape"]["maiorTicketMedio"] = null;
-  for (const g of porVend.values()) {
-    if (g.qtd < 5) continue;
-    const tm = g.total / g.qtd;
-    if (!maiorTicketMedio || tm > maiorTicketMedio.valor) maiorTicketMedio = { nome: g.nome, valor: tm };
-  }
-  const rodape = {
-    receitaSemana,
-    receitaSemanaDeltaPct: receitaAnt > 0 ? ((receitaSemana - receitaAnt) / receitaAnt) * 100 : null,
-    vendedorasComVenda: porVend.size,
-    vendedorasTotal: (vendedorasAtivas ?? []).length,
-    maiorTicketMedio,
-  };
   // não convertidos do período: os perdidos e, à parte, os fechados por
   // motivo fora da conversão (já é cliente, transferido)
   const naoConvertidos = separarNaoConvertidos(fechados);
-  const perdidosPeriodo = naoConvertidos.perdidos.length;
   const contarPorMotivo = (lista: Bruto[]) => {
     const m = new Map<string, number>();
     for (const t of lista) {
@@ -580,16 +450,6 @@ export async function carregarCrm(
       reconciliacao: taxaReconciliacao(fechados),
     },
     funilEtapas,
-    atencao,
-    retornosHoje,
-    retornosVencidos,
-    fechadosMes,
-    perdidosPeriodo,
-    foraDaConversaoPeriodo: { total: naoConvertidos.fora.length, porMotivo: contarPorMotivo(naoConvertidos.fora) },
-    vendidasSemConsulta: fechados.filter(
-      (t) => t.desfecho === "convertido" && estadoConsulta(t) === "sem_consulta"
-    ).length,
-    rodape,
     followupsHoje,
     colunas,
     motivosPerda: contarPorMotivo(naoConvertidos.perdidos),

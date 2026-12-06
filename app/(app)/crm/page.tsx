@@ -3,12 +3,11 @@ import { exigirUsuario } from "@/lib/auth";
 import { resolverPeriodo } from "@/lib/datas";
 import { carregarCrm, type CartaoTicket, type FiltrosCrm } from "@/lib/crm/dados";
 import { executarRotinasCrm } from "@/lib/crm/rotinas";
-import { FecharODia } from "@/components/crm/fechar-o-dia";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { templateLinkSgp } from "@/lib/sgp/links-server";
 import { aplicarLinkSgp } from "@/lib/sgp/links";
 import { buttonVariants } from "@/components/ui/button";
-import { formatarMoeda, formatarMoedaKpi, formatarNumero, formatarPercentual } from "@/lib/format";
+import { formatarMoeda, formatarMoedaKpi, formatarPercentual } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { type EtapaTicket, ehAgenteCrm } from "@/lib/tipos";
 import { FollowupFeito } from "@/components/crm/followup-feito";
@@ -745,143 +744,9 @@ export default async function CrmPage({
             </div>
           )}
 
-          {/* caixas de apoio — abaixo do kanban para ele aparecer inteiro */}
-        <div className="mt-4 grid items-start gap-3 md:grid-cols-3">
-          <div className={cn(vidro, "p-4")}>
-            <p className="mb-2 text-sm font-bold text-slate-800">Atenção necessária</p>
-            <ul className="space-y-1.5 text-sm">
-              <li>
-                <Link
-                  href={comChip("sem_contato")}
-                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-white/70"
-                >
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rose-100 text-xs">
-                    🔴
-                  </span>
-                  <span className="flex-1 text-slate-700">
-                    {d.atencao.semContato48h} sem contato há 48h+
-                  </span>
-                  <span className="text-slate-400">›</span>
-                </Link>
-              </li>
-              <li>
-                <span className="flex items-center gap-2 rounded-lg px-2 py-1.5">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-orange-100 text-xs">
-                    🟠
-                  </span>
-                  <span className="flex-1 text-slate-700">
-                    {d.atencao.retornosVencidos} retorno
-                    {d.atencao.retornosVencidos === 1 ? "" : "s"} vencido
-                    {d.atencao.retornosVencidos === 1 ? "" : "s"}
-                  </span>
-                </span>
-              </li>
-              <li>
-                <Link
-                  href={comChip("sem_vendedor")}
-                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-white/70"
-                >
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-100 text-xs">
-                    🟡
-                  </span>
-                  <span className="flex-1 text-slate-700">
-                    {d.atencao.semVendedor} sem vendedora
-                  </span>
-                  <span className="text-slate-400">›</span>
-                </Link>
-              </li>
-              <li>
-                <span className="flex items-center gap-2 rounded-lg px-2 py-1.5">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-xs">
-                    💰
-                  </span>
-                  <span className="flex-1 text-slate-700">
-                    {d.atencao.fechadasHoje} venda{d.atencao.fechadasHoje === 1 ? "" : "s"} fechada
-                    {d.atencao.fechadasHoje === 1 ? "" : "s"} hoje
-                  </span>
-                </span>
-              </li>
-            </ul>
-          </div>
-
-          <div className={cn(vidro, "p-4")}>
-            <p className="mb-2 flex items-center justify-between text-sm font-bold text-slate-800">
-              Fechar o dia · retornos <span className="text-base">📅</span>
-            </p>
-            <FecharODia retornosHoje={d.retornosHoje} retornosVencidos={d.retornosVencidos} />
-          </div>
-
-          <div className={cn(vidro, "p-4")}>
-            <p className="mb-1 text-sm font-bold text-slate-800">📈 Fechados no mês</p>
-            <p className="text-lg font-bold text-slate-900">
-              {formatarNumero(d.fechadosMes.quantidade)} vendas{" "}
-              <span className="text-emerald-600">{formatarMoedaKpi(d.fechadosMes.valor)}</span>
-            </p>
-            {d.fechadosMes.ultimas.length > 0 && (
-              <>
-                <p className="mb-1 mt-2 text-[11px] font-semibold uppercase text-slate-400">
-                  Últimas vendas
-                </p>
-                <ul className="space-y-1 text-sm">
-                  {d.fechadosMes.ultimas.map((u) => (
-                    <li key={u.id} className="flex items-center justify-between">
-                      <Link href={`/crm/${u.id}`} className="truncate text-slate-700 hover:underline">
-                        {u.cliente}
-                      </Link>
-                      <span className="tabular-nums text-slate-500">
-                        {formatarMoeda(u.valor)} <span className="text-emerald-500">●</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        </div>
-
-          {/* perdidos + rodapé */}
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <span className={cn(vidro, "px-3.5 py-2 text-sm font-semibold text-rose-600")}>
-              🚩 Perdidos no período: {d.perdidosPeriodo}
-            </span>
-            {/* já é cliente / transferido (17/11/2026): fora da conversão e dos
-                perdidos; a contagem abre a lista para a gestão conferir */}
-            {(d.foraDaConversaoPeriodo.total > 0 || filtros.foraDaConversao) && (
-              <Link
-                href={comChip("fora")}
-                aria-pressed={Boolean(filtros.foraDaConversao)}
-                title={
-                  [
-                    "Fechados como já cliente da base ou transferido: não contam na conversão nem nos perdidos.",
-                    d.foraDaConversaoPeriodo.porMotivo.map((m) => `${m.motivo}: ${m.quantidade}`).join(" · "),
-                    filtros.foraDaConversao ? "Clique para voltar ao quadro." : "Clique para ver os tickets.",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")
-                }
-                className={cn(
-                  vidro,
-                  "px-3.5 py-2 text-sm font-semibold transition-colors",
-                  filtros.foraDaConversao
-                    ? "border-interlig-azul bg-interlig-azul text-white"
-                    : "text-slate-600 hover:bg-white/80"
-                )}
-              >
-                Fora da conversão: {d.foraDaConversaoPeriodo.total}
-                {filtros.foraDaConversao && " ✕"}
-              </Link>
-            )}
-            <span
-              className={cn(
-                vidro,
-                "px-3.5 py-2 text-sm font-semibold",
-                d.vendidasSemConsulta > 0 ? "text-rose-700" : "text-emerald-700"
-              )}
-            >
-              {d.vendidasSemConsulta > 0
-                ? `🔴 Vendidas sem consulta: ${d.vendidasSemConsulta}`
-                : "✓ Todas as vendidas com consulta"}
-            </span>
+          {/* painéis de apoio (atenção, fechar o dia, fechados, perdidos, rodapé)
+              retirados em 05/12/2026 a pedido do Paulo; fica só a planilha */}
+          <div className="mt-3 flex justify-end">
             <a
               href={`/api/crm/exportar?situacao=nao_convertido&de=${periodo.de}&ate=${periodo.ate}`}
               className={cn(vidro, "px-3.5 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50")}
@@ -889,51 +754,6 @@ export default async function CrmPage({
             >
               ⬇ Exportar perdidos (planilha)
             </a>
-            <div
-              className={cn(
-                vidro,
-                "flex flex-1 flex-wrap items-center justify-around gap-3 px-4 py-2.5"
-              )}
-            >
-              <div className="text-center">
-                <p className="text-[11px] font-semibold text-slate-500">📈 Total da semana</p>
-                <p className="text-base font-bold tabular-nums text-slate-900">
-                  {formatarMoedaKpi(d.rodape.receitaSemana)}
-                  {d.rodape.receitaSemanaDeltaPct !== null && (
-                    <span
-                      className={cn(
-                        "ml-1.5 text-xs font-semibold",
-                        d.rodape.receitaSemanaDeltaPct >= 0 ? "text-emerald-600" : "text-rose-600"
-                      )}
-                    >
-                      {d.rodape.receitaSemanaDeltaPct >= 0 ? "▲" : "▼"}
-                      {Math.abs(d.rodape.receitaSemanaDeltaPct).toFixed(0)}%
-                    </span>
-                  )}
-                </p>
-              </div>
-              <div className="text-center">
-                <p className="text-[11px] font-semibold text-slate-500">👥 Vendedoras ativas</p>
-                <p className="text-base font-bold tabular-nums text-slate-900">
-                  {d.rodape.vendedorasComVenda}
-                  <span className="text-xs font-normal text-slate-500">
-                    {" "}
-                    de {d.rodape.vendedorasTotal} no time
-                  </span>
-                </p>
-              </div>
-              <div className="text-center">
-                <p className="text-[11px] font-semibold text-slate-500">🏷️ Maior ticket médio</p>
-                <p className="text-base font-bold tabular-nums text-slate-900">
-                  {d.rodape.maiorTicketMedio ? formatarMoeda(d.rodape.maiorTicketMedio.valor) : "—"}
-                  {d.rodape.maiorTicketMedio && (
-                    <span className="ml-1 text-xs font-normal text-slate-500">
-                      {d.rodape.maiorTicketMedio.nome}
-                    </span>
-                  )}
-                </p>
-              </div>
-            </div>
           </div>
         </div>
 
