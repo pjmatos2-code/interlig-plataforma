@@ -28,12 +28,12 @@ export function AtualizarSz() {
             setOcupado(false);
           }
         }}
-        className="rounded-xl border border-white/60 bg-white/55 px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm backdrop-blur-xl hover:bg-white/80 disabled:opacity-60"
+        className="rounded-lg border border-[#263C60] bg-[#112448] px-3 py-1.5 text-xs font-semibold text-[#F8FAFC] hover:bg-[#1A3260] disabled:opacity-60"
         title="Puxa agora as conversas encerradas do SZ e enriquece os tickets abertos"
       >
         {ocupado ? "⏳ Atualizando…" : "⟳ Atualizar do SZ"}
       </button>
-      {msg && <span className="text-xs text-slate-500">{msg}</span>}
+      {msg && <span className="text-xs text-[#94A3B8]">{msg}</span>}
     </span>
   );
 }

@@ -11,7 +11,7 @@ import {
   type TicketIndicador,
 } from "@/lib/indicadores/crm";
 import type { CategoriaOrigem, EtapaTicket, Usuario } from "@/lib/tipos";
-import type { Periodo } from "@/lib/datas";
+import { hojeIso, type Periodo } from "@/lib/datas";
 
 export type CartaoTicket = {
   /** filtro de entrada (01/10/2026): estado da consulta Consult Center */
@@ -43,6 +43,12 @@ export type CartaoTicket = {
   diasNaEtapa: number;
   aviso: "fechar" | "avisar" | "ok";
   fechaEmDias: number;
+  /** follow-up sugerido pela IA ainda pendente */
+  urgencia: "alta" | "media" | "baixa" | null;
+  /** retorno marcado para hoje (dia de Santarém) */
+  retornoHoje: boolean;
+  /** retorno vencido, ou sem interação além do prazo (CRM_HORAS_SEM_CONTATO) */
+  atrasado: boolean;
 };
 
 export type FiltrosCrm = {
@@ -61,6 +67,16 @@ export type FiltrosCrm = {
   foraDaConversao?: boolean;
   /** mostra SOMENTE tickets sem a consulta Consult Center anexada */
   semConsulta?: boolean;
+  /** só os tickets com retorno marcado para hoje */
+  retornoHoje?: boolean;
+  /** só os atrasados (retorno vencido ou sem interação além do prazo) */
+  atrasados?: boolean;
+  /** só os tickets em aberto (esconde os fechados do período) */
+  ativos?: boolean;
+  /** só os tickets com follow-up sugerido pela IA pendente */
+  followupIa?: boolean;
+  /** prioridade (padrão) ou ordem de chegada */
+  ordem?: "prioridade" | "chegada";
 };
 
 export type EtapaFunil = {
@@ -88,6 +104,8 @@ export type DadosCrm = {
     reconciliacao: ReturnType<typeof taxaReconciliacao>;
   };
   funilEtapas: EtapaFunil[];
+  /** carteira em aberto no escopo (sem os filtros de estado): cartões do topo */
+  agente: { ativos: number; retornosHoje: number; atrasados: number; horasSemContato: number };
   followupsHoje: CartaoTicket[];
   colunas: Record<EtapaTicket, CartaoTicket[]>;
   motivosPerda: { motivo: string; quantidade: number }[];
@@ -107,6 +125,7 @@ type Bruto = TicketIndicador & {
   vendedor_id: string | null;
   pop_id: string | null;
   followup_em: string | null;
+  urgencia: "alta" | "media" | "baixa" | null;
   fechado_por: "vendedora" | "auto_inatividade" | null;
   origem_criacao: "sz_auto" | "manual" | "site";
   motivo_id: string | null;
@@ -121,7 +140,7 @@ type Bruto = TicketIndicador & {
 };
 
 const CAMPOS = `id, cliente_nome, telefone, cpf, email, vendedor_id, pop_id, etapa, criado_em,
-  primeira_tratativa_em, followup_em, fechado_em, desfecho, fechado_por, origem_criacao,
+  primeira_tratativa_em, followup_em, urgencia, fechado_em, desfecho, fechado_por, origem_criacao,
   motivo_id, contrato_id, reconciliado_em, atualizado_em, valor_estimado, etapa_encerramento,
   score, score_origem, score_faixa, adiantamento_valor, adiantamento_recebido_em,
   contratos!tickets_contrato_id_fkey(sgp_contrato_id, data_venda, clientes(sgp_cliente_id, nome)),
@@ -181,7 +200,19 @@ export async function carregarCrm(
   });
 
   // ---------- filtros do painel (aplicados aos abertos e às perdidas) ----------
-  const agora24h = Date.parse(agora) - 24 * 3_600_000;
+  // prazo de contato configurável (CRM_HORAS_SEM_CONTATO, padrão 24h)
+  const horasSla = crmHorasSemContato();
+  const agora24h = Date.parse(agora) - horasSla * 3_600_000;
+  const hojeLocal = hojeIso();
+  const diaLocal = (iso: string) => new Date(Date.parse(iso) - 3 * 3_600_000).toISOString().slice(0, 10);
+  const ehRetornoHoje = (t: Bruto) =>
+    t.etapa !== "fechado" && Boolean(t.followup_em) && diaLocal(t.followup_em!) === hojeLocal;
+  // atrasado: retorno vencido; sem retorno marcado, a última interação passou do prazo
+  const ehAtrasado = (t: Bruto) => {
+    if (t.etapa === "fechado") return false;
+    if (t.followup_em) return diaLocal(t.followup_em) < hojeLocal;
+    return Date.parse(t.atualizado_em) <= agora24h;
+  };
   const semAcento = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const casaFiltro = (t: Bruto): boolean => {
     if (filtros.busca) {
@@ -206,6 +237,9 @@ export async function carregarCrm(
     if (filtros.emRisco && t.vendedor_id !== null && Date.parse(t.atualizado_em) > agora24h)
       return false;
     if (filtros.altoValor && (t.valor_estimado ?? 0) < 130) return false;
+    if (filtros.retornoHoje && !ehRetornoHoje(t)) return false;
+    if (filtros.atrasados && !ehAtrasado(t)) return false;
+    if (filtros.followupIa && !t.urgencia) return false;
     return true;
   };
   let abertos = todosAbertos.filter(casaFiltro);
@@ -226,6 +260,9 @@ export async function carregarCrm(
     return true;
   };
   let fechados = todosFechados.filter(casaDimensao);
+  // cartões do topo: a carteira em aberto no escopo, sem os filtros de estado
+  const carteira = todosAbertos.filter(casaDimensao);
+  const soAbertos = Boolean(filtros.retornoHoje || filtros.atrasados || filtros.ativos || filtros.followupIa);
 
   // estado da consulta Consult Center por ticket (01/10/2026)
   const idsTodos = [...abertos, ...todosFechados].map((t) => t.id);
@@ -283,6 +320,9 @@ export async function carregarCrm(
       diasNaEtapa: Math.floor((Date.parse(agora) - Date.parse(referencia)) / 86_400_000),
       aviso: est.situacao,
       fechaEmDias: Math.ceil(est.fechaEmDias),
+      urgencia: t.urgencia ?? null,
+      retornoHoje: ehRetornoHoje(t),
+      atrasado: ehAtrasado(t),
     };
   };
 
@@ -306,14 +346,29 @@ export async function carregarCrm(
     ) as EtapaTicket;
     colunas[etapa]?.push(paraCartao(t));
   }
-  // ordem de CHEGADA: leads mais novos no topo (decisão do gestor 27/08)
-  for (const etapa of ["novo", "em_atendimento", "aguardando"] as const) {
-    colunas[etapa].sort((a, b) => (a.criado_em > b.criado_em ? -1 : 1));
+  // prioridade (05/12/2026): atrasados → retornos de hoje → pendência crítica
+  // → sem contato → demais; dentro do grupo, os mais novos no topo (ordem de
+  // chegada, decisão do gestor 27/08). ?ordem=chegada volta à ordem antiga.
+  const peso = (c: CartaoTicket) =>
+    c.atrasado ? 0
+    : c.retornoHoje ? 1
+    : c.consulta === "divergencia" || c.aviso === "fechar" || c.urgencia === "alta" ? 2
+    : c.etapa === "novo" ? 3
+    : 4;
+  for (const etapa of ["pre_cadastro", "novo", "em_atendimento", "aguardando"] as const) {
+    colunas[etapa].sort((a, b) => {
+      if (filtros.ordem !== "chegada") {
+        const d = peso(a) - peso(b);
+        if (d !== 0) return d;
+        if (a.retornoHoje && b.retornoHoje) return a.followup_em! < b.followup_em! ? -1 : 1;
+      }
+      return a.criado_em > b.criado_em ? -1 : 1;
+    });
   }
   // fechado por motivo fora da conversão (já é cliente, transferido) não é
   // perdido: sai da coluna e aparece no filtro próprio ou quando alguém
   // procura o cliente pela busca (17/11/2026)
-  for (const t of fechados) {
+  for (const t of soAbertos ? [] : fechados) {
     const fora = foraDaConversao(t);
     if (filtros.foraDaConversao ? !fora : fora && (!filtros.busca || filtros.perdidos)) continue;
     if (filtros.perdidos && t.desfecho !== "nao_convertido") continue;
@@ -450,6 +505,12 @@ export async function carregarCrm(
       reconciliacao: taxaReconciliacao(fechados),
     },
     funilEtapas,
+    agente: {
+      ativos: carteira.length,
+      retornosHoje: carteira.filter(ehRetornoHoje).length,
+      atrasados: carteira.filter(ehAtrasado).length,
+      horasSemContato: horasSla,
+    },
     followupsHoje,
     colunas,
     motivosPerda: contarPorMotivo(naoConvertidos.perdidos),
@@ -465,6 +526,11 @@ export async function carregarCrm(
       .map(([nome, v]) => ({ nome, ...v }))
       .sort((a, b) => b.convertidos / Math.max(1, b.fechados) - a.convertidos / Math.max(1, a.fechados)),
   };
+}
+
+export function crmHorasSemContato() {
+  const h = Number(process.env.CRM_HORAS_SEM_CONTATO ?? CRM_PADROES.horasSemContato);
+  return Number.isFinite(h) && h > 0 ? h : CRM_PADROES.horasSemContato;
 }
 
 export function crmDiasInatividade() {

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import { excluirTicket } from "@/app/(app)/crm/acoes";
 
 /**
@@ -28,9 +29,9 @@ export function ExcluirTicketMini({ ticketId, cliente }: { ticketId: string; cli
           setOcupado(false);
         }
       }}
-      className="shrink-0 rounded-md px-1 text-[13px] leading-none text-slate-300 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+      className="relative z-10 shrink-0 rounded-md p-1 text-[#94A3B8] hover:bg-[#FEE2E2] hover:text-[#DC2626] disabled:opacity-50"
     >
-      {ocupado ? "…" : "🗑"}
+      {ocupado ? "…" : <Trash2 className="h-3.5 w-3.5" />}
     </button>
   );
 }

@@ -23,6 +23,8 @@ export const CRM_PADROES = {
   diasAvisoAntes: 3, // aviso no dia N−3
   diasReabertura: 30,
   diasReconciliacao: 7,
+  /** prazo para o primeiro contato / nova interação antes de virar atraso (CRM 05/12/2026) */
+  horasSemContato: 24,
 };
 
 export function mediana(valores: number[]): number | null {

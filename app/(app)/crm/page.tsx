@@ -1,212 +1,189 @@
 import Link from "next/link";
+import {
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  Flag,
+  MessageSquare,
+  PhoneOff,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Target,
+  Users,
+  XCircle,
+  type LucideIcon,
+} from "lucide-react";
 import { exigirUsuario } from "@/lib/auth";
 import { resolverPeriodo } from "@/lib/datas";
 import { carregarCrm, type CartaoTicket, type FiltrosCrm } from "@/lib/crm/dados";
+import { metaDoMes } from "@/lib/crm/meta-mes";
 import { executarRotinasCrm } from "@/lib/crm/rotinas";
 import { criarClienteServidor } from "@/lib/supabase/server";
+import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { templateLinkSgp } from "@/lib/sgp/links-server";
 import { aplicarLinkSgp } from "@/lib/sgp/links";
-import { buttonVariants } from "@/components/ui/button";
-import { formatarMoeda, formatarMoedaKpi, formatarPercentual } from "@/lib/format";
+import { formatarMoeda, formatarPercentual } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { type EtapaTicket, ehAgenteCrm } from "@/lib/tipos";
-import { FollowupFeito } from "@/components/crm/followup-feito";
-import { ExcluirTicketMini } from "@/components/crm/excluir-ticket-mini";
 import { AtualizarSz } from "@/components/crm/atualizar-sz";
 import { ExportarCsv } from "@/components/crm/exportar-csv";
+import { AcoesCartao } from "@/components/crm/acoes-cartao";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120; // ação "Atualizar do SZ" (robô sob demanda)
 
-// "Criação do contrato" saiu do quadro (02/12/2026); os tickets que ainda
-// chegam nessa etapa aparecem em Contato inicial
-const COLUNAS_TRILHA: EtapaTicket[] = ["pre_cadastro", "novo", "em_atendimento", "fechado", "proposta"];
+/*
+ * CRM operacional (reformulação 05/12/2026): ferramenta de trabalho do agente,
+ * não painel gerencial. Identidade própria em azul-marinho sólido, IGUAL nos
+ * modos claro e escuro (decisão do Paulo): todas as cores aqui são valores
+ * fixos (bg-[#…]), que o tema escuro gerado (app/tema-escuro.css) não troca.
+ * Indicadores de equipe saíram desta tela; seguem no Dashboard, Gerência, GRR,
+ * Ranking e Relatório da diretoria.
+ */
 
-/** paleta leve por coluna (liquid glass) */
-const TOM_COLUNA: Record<string, { texto: string; fundo: string; borda: string }> = {
-  pre_cadastro: { texto: "text-indigo-700", fundo: "from-indigo-100/80", borda: "border-indigo-200/70" },
-  novo: { texto: "text-slate-600", fundo: "from-slate-100/80", borda: "border-slate-200/70" },
-  em_atendimento: { texto: "text-sky-700", fundo: "from-sky-100/80", borda: "border-sky-200/70" },
-  proposta: { texto: "text-rose-800", fundo: "from-rose-300/80", borda: "border-rose-400/80" }, // Não convertido: vermelho forte
-  aguardando: { texto: "text-amber-700", fundo: "from-amber-100/80", borda: "border-amber-200/70" },
-  fechado: { texto: "text-emerald-700", fundo: "from-emerald-100/80", borda: "border-emerald-200/70" },
+/** cores do CRM (paleta aprovada pelo Paulo, 05/12/2026) */
+const ETAPAS: Record<
+  string,
+  { rotulo: string; fundo: string; texto: string; contagem: string; icone: LucideIcon }
+> = {
+  pre_cadastro: { rotulo: "Pré-cadastro", fundo: "bg-[#475569]", texto: "text-[#FFFFFF]", contagem: "text-[#475569]", icone: Flag },
+  novo: { rotulo: "Sem contato", fundo: "bg-[#FBBF24]", texto: "text-[#1C1917]", contagem: "text-[#92400E]", icone: PhoneOff },
+  em_atendimento: { rotulo: "Contato inicial", fundo: "bg-[#0052FF]", texto: "text-[#FFFFFF]", contagem: "text-[#0052FF]", icone: MessageSquare },
+  fechado: { rotulo: "Contrato assinado", fundo: "bg-[#059669]", texto: "text-[#FFFFFF]", contagem: "text-[#059669]", icone: CheckCircle2 },
+  proposta: { rotulo: "Não convertido", fundo: "bg-[#DC2626]", texto: "text-[#FFFFFF]", contagem: "text-[#DC2626]", icone: XCircle },
 };
 
-/** classe base dos painéis de vidro */
-const vidro =
-  "rounded-2xl border border-white/60 bg-white/55 shadow-sm shadow-slate-200/50 backdrop-blur-xl";
+// "Criação do contrato" saiu do quadro (02/12/2026) e cai em Contato inicial.
+// "Não convertido" sai do quadro de trabalho: abre pelo filtro.
+const COLUNAS_QUADRO: EtapaTicket[] = ["pre_cadastro", "novo", "em_atendimento", "fechado"];
 
-function acaoSugerida(t: CartaoTicket, hoje: string): string {
-  if (t.followup_em) {
-    const dia = t.followup_em.slice(0, 10);
-    if (dia < hoje) return "Ligar hoje";
-    if (dia === hoje) return `Retornar às ${t.followup_em.slice(11, 16)}`;
-    return `Retorno ${t.followup_em.slice(8, 10)}/${t.followup_em.slice(5, 7)}`;
+const ETIQUETA: Record<"vermelho" | "amarelo" | "azul" | "roxo" | "verde" | "cinza", string> = {
+  vermelho: "bg-[#FEE2E2] text-[#B91C1C]",
+  amarelo: "bg-[#FEF3C7] text-[#92400E]",
+  azul: "bg-[#DBEAFE] text-[#1D4ED8]",
+  roxo: "bg-[#EDE9FE] text-[#6D28D9]",
+  verde: "bg-[#D1FAE5] text-[#047857]",
+  cinza: "bg-[#F1F5F9] text-[#475569]",
+};
+
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+/** hora de Santarém; retorno só com data (gravado ao meio-dia UTC) não tem hora */
+const horaLocal = (iso: string) => {
+  const d = new Date(Date.parse(iso));
+  if (d.getUTCHours() === 12 && d.getUTCMinutes() === 0) return null;
+  return new Date(d.getTime() - 3 * 3_600_000).toISOString().slice(11, 16);
+};
+const diaLocal = (iso: string) => new Date(Date.parse(iso) - 3 * 3_600_000).toISOString().slice(0, 10);
+const tempo = (dias: number) => (dias <= 0 ? "hoje" : dias === 1 ? "há 1 dia" : `há ${dias} dias`);
+
+/** uma situação por cartão: a que pede mais atenção */
+function situacao(t: CartaoTicket, horasSla: number): { texto: string; cor: keyof typeof ETIQUETA } {
+  if (t.etapa === "fechado") {
+    if (t.desfecho === "convertido") return { texto: "Vendida", cor: "verde" };
+    if (t.foraDaConversao) return { texto: t.motivo ?? "Não conta na conversão", cor: "cinza" };
+    return { texto: t.motivo ? `Perdida · ${t.motivo}` : "Perdida", cor: "vermelho" };
   }
-  if (t.etapa === "aguardando") return "Criar contrato";
-  return "Ligar hoje";
+  if (t.atrasado) {
+    if (t.followup_em) return { texto: `Retorno vencido ${ddmm(diaLocal(t.followup_em))}`, cor: "vermelho" };
+    const horas = Math.floor((Date.now() - Date.parse(t.atualizado_em)) / 3_600_000);
+    return {
+      texto: horas >= 48 ? `Sem contato há ${Math.floor(horas / 24)} dias` : `Sem contato há ${Math.max(horas, horasSla)}h`,
+      cor: "vermelho",
+    };
+  }
+  if (t.retornoHoje) {
+    const h = horaLocal(t.followup_em!);
+    return { texto: h ? `Retorno hoje ${h}` : "Retorno hoje", cor: "amarelo" };
+  }
+  if (t.consulta === "divergencia") return { texto: "Divergência de titular", cor: "vermelho" };
+  if (t.urgencia) return { texto: `Follow-up sugerido (${t.urgencia})`, cor: t.urgencia === "alta" ? "vermelho" : "amarelo" };
+  if (t.etapa === "aguardando") return { texto: "Criação do contrato", cor: "roxo" };
+  if (t.etapa === "em_atendimento") return { texto: "Em atendimento", cor: "azul" };
+  return { texto: "Aguardando contato", cor: "amarelo" };
 }
 
-/** selo do filtro de entrada (01/10/2026): consulta Consult Center */
-function SeloConsulta({ t }: { t: CartaoTicket }) {
-  if (!t.consulta || t.consulta === "ok") return null;
-  const S: Record<string, { txt: string; cls: string }> = {
-    sem_consulta: { txt: "🔴 SEM CONSULTA", cls: "bg-rose-600 text-white" },
-    divergencia: { txt: "🟠 DIVERGÊNCIA DE TITULAR", cls: "bg-orange-500 text-white" },
-    adiantamento_pendente: { txt: "🟡 ADIANTAMENTO PENDENTE", cls: "bg-amber-400 text-amber-950" },
-  };
-  const v = S[t.consulta];
+function Cartao({
+  t,
+  horasSla,
+  linkTemplate,
+  linkSz,
+  mostrarVendedora,
+  podeExcluir,
+}: {
+  t: CartaoTicket;
+  horasSla: number;
+  linkTemplate: string;
+  linkSz: string;
+  mostrarVendedora: boolean;
+  podeExcluir: boolean;
+}) {
+  const s = situacao(t, horasSla);
+  const fechado = t.etapa === "fechado";
+  const vendida = fechado && t.desfecho === "convertido";
+  const linkSgp = t.sgpContratoId
+    ? aplicarLinkSgp(linkTemplate, { clienteId: t.sgpClienteId, contratoId: t.sgpContratoId, cpf: t.cpf })
+    : null;
+  const origem = t.origem_criacao === "sz_auto" ? "WhatsApp" : t.origem_criacao === "site" ? "Site" : "Manual";
+  const quando = fechado
+    ? `Fechado ${tempo(t.diasNaEtapa)}`
+    : t.followup_em && !t.retornoHoje && !t.atrasado
+      ? `Retorno ${ddmm(diaLocal(t.followup_em))}`
+      : `Última interação ${tempo(t.diasNaEtapa)}`;
   return (
-    <span className={cn("inline-block rounded-md px-1.5 py-0.5 text-[9.5px] font-black tracking-wide", v.cls)}>
-      {v.txt}
-    </span>
-  );
-}
-
-function Prioridade({ t }: { t: CartaoTicket }) {
-  const p =
-    t.aviso === "fechar"
-      ? { rotulo: "Alta", cor: "bg-rose-100 text-rose-700" }
-      : t.aviso === "avisar"
-        ? { rotulo: "Média", cor: "bg-amber-100 text-amber-700" }
-        : { rotulo: "Baixa", cor: "bg-emerald-100 text-emerald-700" };
-  return (
-    <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-bold", p.cor)}>{p.rotulo}</span>
-  );
-}
-
-function CartaoVendida({ t, linkTemplate }: { t: CartaoTicket; linkTemplate: string }) {
-  const link = aplicarLinkSgp(linkTemplate, {
-    clienteId: t.sgpClienteId,
-    contratoId: t.sgpContratoId,
-    cpf: t.cpf,
-  });
-  return (
-    <div className="rounded-xl border border-emerald-200/70 bg-white/80 p-3 text-sm shadow-sm backdrop-blur">
+    <div className={cn("relative rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] p-3 transition-colors hover:border-[#0052FF]", fechado && !vendida && "opacity-80")}>
       <div className="flex items-start justify-between gap-2">
+        {/* o nome cobre o cartão inteiro: clique abre o ticket */}
         <Link
           href={`/crm/${t.id}`}
-          className={cn(
-            "min-w-0 truncate font-semibold hover:underline",
-            t.consulta === "sem_consulta"
-              ? "text-rose-600 hover:text-rose-700"
-              : "text-slate-800 hover:text-primary"
-          )}
+          className="min-w-0 truncate text-sm font-semibold text-[#0F172A] after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[#0052FF]"
         >
           {t.cliente_nome}
         </Link>
         {t.valor != null && t.valor > 0 && (
-          <span className="shrink-0 text-sm font-bold tabular-nums text-emerald-700">
+          <span className={cn("shrink-0 text-sm font-bold tabular-nums", vendida ? "text-[#059669]" : "text-[#0F172A]")}>
             {formatarMoeda(t.valor)}
           </span>
         )}
       </div>
-      <SeloConsulta t={t} />
-      {t.clienteSgpNome && t.clienteSgpNome.toLowerCase() !== t.cliente_nome.toLowerCase() && (
-        <p className="mt-0.5 truncate text-[11px] text-emerald-700" title={`Titular no SGP: ${t.clienteSgpNome}`}>
-          🪪 {t.clienteSgpNome}
+      <p className="mt-0.5 truncate text-xs text-[#64748B]">
+        {fechado && !vendida ? (t.plano ?? "—") : (t.plano ?? "Plano a definir")}
+        {vendida && t.clienteSgpNome && t.clienteSgpNome.toLowerCase() !== t.cliente_nome.toLowerCase() && (
+          <span title={`Titular no SGP: ${t.clienteSgpNome}`}> · titular {t.clienteSgpNome}</span>
+        )}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <span className={cn("max-w-full truncate rounded-md px-2 py-0.5 text-[11px] font-semibold", ETIQUETA[s.cor])}>{s.texto}</span>
+        {vendida && !t.sgpContratoId && (
+          <span className="rounded-md bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">aguardando SGP</span>
+        )}
+      </div>
+      <p className="mt-1.5 truncate text-[11px] text-[#94A3B8]">
+        {quando} · {origem}
+        {t.pop ? ` · ${t.pop}` : ""}
+      </p>
+      {(mostrarVendedora || t.consulta === "sem_consulta" || t.consulta === "adiantamento_pendente" || (!fechado && t.aviso === "fechar")) && (
+        <p className="truncate text-[11px] text-[#94A3B8]">
+          {mostrarVendedora && (t.vendedora ?? "Sem vendedora")}
+          {t.consulta === "sem_consulta" && <span className="font-semibold text-[#DC2626]">{mostrarVendedora ? " · " : ""}sem consulta</span>}
+          {t.consulta === "adiantamento_pendente" && <span className="font-semibold text-[#B45309]">{mostrarVendedora ? " · " : ""}adiantamento pendente</span>}
+          {!fechado && t.aviso === "fechar" && (
+            <span className="font-semibold text-[#DC2626]"> · fecha sozinho em {Math.max(t.fechaEmDias, 0)}d</span>
+          )}
         </p>
       )}
-      <p className="mt-0.5 truncate text-xs text-slate-500">{t.plano ?? "—"}</p>
-      <p className="mt-1 truncate text-[11px] text-slate-400">{t.vendedora ?? "Sem vendedora"}</p>
-      <div className="mt-2 flex items-center justify-between gap-2 border-t border-emerald-100 pt-2">
-        <span className="flex items-center gap-1.5">
-          <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-            ● Vendida
-          </span>
-          {/* acesso explícito ao ticket (01/10): consulta, tratativa, histórico */}
-          <Link
-            href={`/crm/${t.id}`}
-            className="rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-interlig-ceu hover:text-interlig-azul"
-          >
-            Abrir ticket →
-          </Link>
-        </span>
-        {t.sgpContratoId && link ? (
-          <a
-            href={link}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Abrir contrato no SGP"
-            className="rounded-md bg-interlig-ceu/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-interlig-ceu hover:underline"
-          >
-            #{t.sgpContratoId} ↗
-          </a>
-        ) : (
-          <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
-            aguardando SGP
-          </span>
-        )}
+      <div className="mt-2 border-t border-[#F1F5F9] pt-2">
+        <AcoesCartao
+          ticketId={t.id}
+          cliente={t.cliente_nome}
+          telefone={t.telefone}
+          linkSz={linkSz}
+          linkSgp={linkSgp}
+          fechado={fechado}
+          podeExcluir={podeExcluir}
+        />
       </div>
     </div>
-  );
-}
-
-function CartaoGlass({ t, hoje, podeExcluir = false }: { t: CartaoTicket; hoje: string; podeExcluir?: boolean }) {
-  const perdida = t.etapa === "fechado" && t.desfecho === "nao_convertido";
-  const iniciais = (t.vendedora ?? "?")
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((x) => x[0]?.toUpperCase() ?? "")
-    .join("");
-  return (
-    <Link
-      href={`/crm/${t.id}`}
-      className={cn(
-        "block rounded-xl border border-white/70 bg-white/75 p-3 text-sm shadow-sm backdrop-blur transition-all hover:-translate-y-0.5 hover:shadow-md",
-        perdida && "opacity-75"
-      )}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 truncate font-semibold text-slate-800">{t.cliente_nome}</p>
-        <span className="flex shrink-0 items-center gap-1">
-          {t.valor != null && t.valor > 0 && (
-            <span className="text-sm font-bold tabular-nums text-slate-900">
-              {formatarMoeda(t.valor)}
-            </span>
-          )}
-          {podeExcluir && <ExcluirTicketMini ticketId={t.id} cliente={t.cliente_nome} />}
-        </span>
-      </div>
-      <p className="mt-0.5 truncate text-xs text-slate-500">
-        {t.foraDaConversao ? (t.motivo ?? "Fora da conversão") : (t.plano ?? "Plano a definir")}
-      </p>
-      <SeloConsulta t={t} />
-      <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-600">
-        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-interlig-ceu/30 to-interlig-azul/30 text-[9px] font-bold text-interlig-azul">
-          {iniciais}
-        </span>
-        <span className="truncate">{t.vendedora ?? "Sem vendedora"}</span>
-      </div>
-      <p className="mt-1 truncate text-[11px] text-slate-400">
-        {t.pop ?? "—"} · {t.origem_criacao === "sz_auto" ? "WhatsApp" : t.origem_criacao === "site" ? "Site" : "Manual"}
-      </p>
-      <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
-        <span className="text-[11px] text-slate-400">
-          ⏱ {t.diasNaEtapa === 0 ? "hoje" : `há ${t.diasNaEtapa}d`}
-        </span>
-        {t.foraDaConversao ? (
-          // já é cliente ou transferido (17/11/2026): não é perdida
-          <span
-            className="whitespace-nowrap rounded-md bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-600"
-            title="Não conta na conversão nem nos perdidos"
-          >
-            ● Não conta
-          </span>
-        ) : perdida ? (
-          <span className="rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
-            ● Perdida
-          </span>
-        ) : (
-          <>
-            <span className="truncate text-[11px] font-medium text-interlig-ceu">
-              ☎ {acaoSugerida(t, hoje)}
-            </span>
-            <Prioridade t={t} />
-          </>
-        )}
-      </div>
-    </Link>
   );
 }
 
@@ -232,59 +209,29 @@ export default async function CrmPage({
     perdidos: searchParams.perdidos === "1",
     foraDaConversao: searchParams.fora === "1",
     semConsulta: searchParams.sem_consulta === "1",
+    retornoHoje: searchParams.retorno_hoje === "1",
+    atrasados: searchParams.atrasados === "1",
+    ativos: searchParams.ativos === "1",
+    followupIa: searchParams.ia === "1",
+    ordem: searchParams.ordem === "chegada" ? "chegada" : "prioridade",
   };
-  const d = await carregarCrm(periodo, usuario, filtros);
-  const hoje = new Date().toISOString().slice(0, 10);
   const ehVend = ehAgenteCrm(usuario.perfil);
 
   const supabase = criarClienteServidor();
-  const [{ data: pops }, { data: vendedoras }, linkTemplate, { data: followupsIa }, { data: motivosExport }] =
+  const [d, meta, { data: pops }, { data: vendedoras }, linkTemplate, { data: motivosExport }, { data: cfgSz }] =
     await Promise.all([
+      carregarCrm(periodo, usuario, filtros),
+      metaDoMes(usuario, { vendedorId: filtros.vendedorId, popId: filtros.popId }),
       supabase.from("pops").select("id, nome").order("nome"),
       supabase.from("vendedores").select("id, nome").eq("ativo", true).order("nome"),
       templateLinkSgp(),
-      supabase
-        .from("tickets")
-        .select(
-          "id, cliente_nome, telefone, urgencia, resumo_tratativa, proxima_abordagem, resumo_em, vendedores(nome)"
-        )
-        .neq("etapa", "fechado")
-        .not("resumo_tratativa", "is", null)
-        .not("urgencia", "is", null)
-        .order("resumo_em", { ascending: false })
-        .limit(200),
       // filtro por motivo na exportação (30/11/2026): inclui os inativos, que ainda aparecem em tickets antigos
       supabase.from("motivos_nao_conversao").select("id, nome").order("ordem"),
+      // contato com o cliente só pelo SZ Chat (14/10/2026)
+      criarClienteAdmin().from("integracoes_config").select("config").eq("sistema", "szchat").maybeSingle(),
     ]);
-  const ORDEM_URGENCIA: Record<string, number> = { alta: 0, media: 1, baixa: 2 };
-  const brutosIa = (followupsIa ?? []) as unknown as {
-    id: string;
-    cliente_nome: string;
-    telefone: string | null;
-    urgencia: "alta" | "media" | "baixa" | null;
-    resumo_tratativa: string;
-    proxima_abordagem: string | null;
-    resumo_em: string | null;
-    vendedores: { nome: string } | null;
-  }[];
-  // não-acumulativo: mostra apenas o ÚLTIMO dia de leitura do robô
-  // (na segunda/feriado, cai naturalmente no último dia útil com atividade)
-  const diaDaLeitura = (iso: string | null) =>
-    iso ? new Date(Date.parse(iso) - 3 * 3600_000).toISOString().slice(0, 10) : "";
-  const ultimoDia = brutosIa.length ? diaDaLeitura(brutosIa[0].resumo_em) : "";
-  // expira sozinho: follow-up com mais de 3 dias sai da fila sem precisar de
-  // clique — a seção é o resumo do ÚLTIMO dia de atendimento, não um mural
-  // eterno (47 cards de 11/09 entupindo a página, relato do gestor 17/09)
-  const corte3d = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
-  const pendentesIa =
-    ultimoDia < corte3d
-      ? []
-      : brutosIa
-          .filter((f) => diaDaLeitura(f.resumo_em) === ultimoDia)
-          .sort((a, b) => (ORDEM_URGENCIA[a.urgencia ?? "baixa"] ?? 2) - (ORDEM_URGENCIA[b.urgencia ?? "baixa"] ?? 2));
-  const dataLeituraLabel = ultimoDia
-    ? ultimoDia.split("-").reverse().slice(0, 2).join("/")
-    : null;
+  const linkSz = String((cfgSz?.config as Record<string, unknown> | null)?.base_url ?? "https://interlig.sz.chat").replace(/\/+$/, "");
+  const horasSla = d.agente.horasSemContato;
 
   // helpers de URL preservando filtros
   const baseQs = new URLSearchParams();
@@ -295,468 +242,370 @@ export default async function CrmPage({
     else qs.set(chave, "1");
     return `/crm?${qs.toString()}`;
   };
-  const chipAtivo = (chave: string) => searchParams[chave] === "1";
-  const comPeriodo = (p: string) => {
+  const comValor = (chave: string, valor: string | null) => {
     const qs = new URLSearchParams(baseQs);
-    qs.delete("de");
-    qs.delete("ate");
-    qs.set("periodo", p);
+    if (valor === null) qs.delete(chave);
+    else qs.set(chave, valor);
+    if (chave === "periodo") {
+      qs.delete("de");
+      qs.delete("ate");
+    }
     return `/crm?${qs.toString()}`;
   };
+  const chipAtivo = (chave: string) => searchParams[chave] === "1";
   const periodoAtivo = searchParams.periodo ?? "mes";
 
-  const chips: { chave: string; rotulo: string }[] = [
-    ...(usuario.vendedor_id ? [{ chave: "meus", rotulo: "👤 Meus tickets" }] : []),
-    { chave: "sem_vendedor", rotulo: "👥 Sem responsável" },
-    { chave: "sem_contato", rotulo: "🕐 Sem contato há 24h" },
-    { chave: "risco", rotulo: "⚠️ Em risco" },
-    { chave: "alto_valor", rotulo: "💲 Alto valor" },
-    { chave: "perdidos", rotulo: "🚩 Perdidos" },
-    { chave: "sem_consulta", rotulo: "🔴 Sem consulta" },
+  const filtrosExtras: { chave: string; rotulo: string }[] = [
+    ...(usuario.vendedor_id && !ehVend ? [{ chave: "meus", rotulo: "Meus tickets" }] : []),
+    { chave: "atrasados", rotulo: "Atendimentos atrasados" },
+    { chave: "retorno_hoje", rotulo: "Retornos de hoje" },
+    { chave: "sem_contato", rotulo: `Sem contato há ${horasSla}h` },
+    { chave: "sem_consulta", rotulo: "Sem consulta" },
+    { chave: "risco", rotulo: "Em risco" },
+    { chave: "alto_valor", rotulo: "Alto valor" },
+    { chave: "ia", rotulo: "Follow-up sugerido pela IA" },
+    ...(!ehVend ? [{ chave: "sem_vendedor", rotulo: "Sem responsável" }] : []),
+    { chave: "perdidos", rotulo: "Não convertidos" },
+    { chave: "fora", rotulo: "Fora da conversão" },
+  ];
+  const extrasAtivos = filtrosExtras.filter((c) => chipAtivo(c.chave)).length;
+  const temFiltro = [...baseQs.keys()].some((k) => !["periodo", "de", "ate", "ordem"].includes(k));
+
+  const verNaoConvertidos = Boolean(filtros.perdidos || filtros.foraDaConversao);
+  const colunas: EtapaTicket[] = verNaoConvertidos ? ["proposta"] : COLUNAS_QUADRO;
+  const primeiroNome = usuario.nome.trim().split(/\s+/)[0] ?? "";
+  const nomeMes = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" }).format(new Date(`${meta.mes}T12:00:00Z`));
+  const pctMeta = meta.meta ? meta.vendas / meta.meta : null;
+  const hojeRotulo = ddmm(new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10));
+
+  // aviso de virada de mês (últimos 3 dias): o que ficar aberto fecha no dia 1º
+  const stm = new Date(Date.now() - 3 * 3600_000);
+  const fimMes = new Date(Date.UTC(stm.getUTCFullYear(), stm.getUTCMonth() + 1, 0));
+  const diasParaFim = fimMes.getUTCDate() - stm.getUTCDate();
+
+  const cartoes: {
+    chave: string | null;
+    href: string | null;
+    titulo: string;
+    icone: LucideIcon;
+    cor: string;
+    valor: string;
+    sufixo?: string;
+    detalhe: string;
+    barra?: number | null;
+  }[] = [
+    {
+      chave: null,
+      href: ehVend ? "/minhas-vendas" : null,
+      titulo: meta.escopo === "time" ? "Meta do time no mês" : meta.escopo === "vendedora" ? "Meta da vendedora no mês" : "Minha meta do mês",
+      icone: Target,
+      cor: "bg-[#0052FF] text-[#FFFFFF]",
+      valor: meta.meta ? `${meta.vendas} de ${meta.meta}` : String(meta.vendas),
+      sufixo: meta.vendas === 1 ? "venda" : "vendas",
+      detalhe: meta.meta
+        ? `${Math.round((pctMeta ?? 0) * 100)}% da meta · ${nomeMes} até hoje`
+        : `Meta não definida · ${nomeMes} até hoje`,
+      barra: pctMeta,
+    },
+    {
+      chave: "ativos",
+      href: comChip("ativos"),
+      titulo: ehVend ? "Meus leads ativos" : "Leads ativos",
+      icone: Users,
+      cor: "bg-[#17428D] text-[#FFFFFF]",
+      valor: String(d.agente.ativos),
+      detalhe: "Oportunidades em andamento agora",
+    },
+    {
+      chave: "retorno_hoje",
+      href: comChip("retorno_hoje"),
+      titulo: "Retornos de hoje",
+      icone: CalendarClock,
+      cor: "bg-[#FBBF24] text-[#1C1917]",
+      valor: String(d.agente.retornosHoje),
+      detalhe: `Contatos agendados para ${hojeRotulo}`,
+    },
+    {
+      chave: "atrasados",
+      href: comChip("atrasados"),
+      titulo: "Atendimentos atrasados",
+      icone: Clock,
+      cor: "bg-[#DC2626] text-[#FFFFFF]",
+      valor: String(d.agente.atrasados),
+      detalhe: `Retorno vencido ou ${horasSla}h sem contato`,
+    },
   ];
 
-  const t1a = d.kpis.primeiraTratativaMin;
-  const t1aRotulo =
-    t1a === null
-      ? "—"
-      : t1a >= 60 * 24
-        ? `${Math.floor(t1a / (60 * 24))}d ${Math.floor((t1a % (60 * 24)) / 60)}h`
-        : t1a >= 60
-          ? `${Math.floor(t1a / 60)}h ${Math.round(t1a % 60)}min`
-          : `${Math.round(t1a)}min`;
+  const selectCls =
+    "h-9 rounded-lg border border-[#263C60] bg-[#07152F] px-2.5 text-sm text-[#F8FAFC] outline-none focus-visible:ring-2 focus-visible:ring-[#0052FF]";
+  const segmento = (ativo: boolean) =>
+    cn(
+      "rounded-md px-3 py-1.5 text-sm font-medium",
+      ativo ? "bg-[#0052FF] text-[#FFFFFF]" : "text-[#CBD5E1] hover:bg-[#1A3260]"
+    );
 
   return (
-    <div
-      className="-m-4 min-h-screen p-4 lg:-m-6 lg:p-6"
-      style={{
-        background:
-          "linear-gradient(135deg, #eef4ff 0%, #f6f8ff 30%, #f2f0ff 60%, #eefaff 100%)",
-      }}
-    >
-      {/* cabeçalho */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">CRM comercial</h1>
-          <p className="text-sm text-slate-500">
-            Visão operacional dos tickets, funil e oportunidades em tempo real
-          </p>
-        </div>
-        <Link
-          href="/crm/novo"
-          className={cn(buttonVariants({}), "shadow-lg shadow-interlig-azul/20")}
-        >
-          + Novo ticket
-        </Link>
-      </div>
-
-      {/* busca + filtros */}
-      <form method="get" className={cn(vidro, "mb-3 flex flex-wrap items-center gap-2 p-2.5")}>
-        {searchParams.periodo && (
-          <input type="hidden" name="periodo" value={searchParams.periodo} />
-        )}
-        <div className="flex min-w-56 flex-1 items-center gap-2 rounded-xl border border-white/70 bg-white/70 px-3 py-2">
-          <span className="text-slate-400">🔎</span>
-          <input
-            name="q"
-            defaultValue={searchParams.q ?? ""}
-            placeholder="Buscar por nome (WhatsApp ou SGP), telefone ou nº do contrato"
-            className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
-          />
-        </div>
-        <select
-          name="pop"
-          defaultValue={searchParams.pop ?? ""}
-          className="rounded-xl border border-white/70 bg-white/70 px-3 py-2 text-sm"
-        >
-          <option value="">Cidade</option>
-          {(pops ?? []).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.nome}
-            </option>
-          ))}
-        </select>
-        {!ehVend && (
-          <select
-            name="vend"
-            defaultValue={searchParams.vend ?? ""}
-            className="rounded-xl border border-white/70 bg-white/70 px-3 py-2 text-sm"
+    <div className="crm-marinho -m-4 flex min-h-[calc(100dvh-3.5rem)] flex-col bg-[#07152F] text-[#F8FAFC] lg:-m-6 lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden">
+      <div className="shrink-0 space-y-3 px-4 pt-4 lg:px-6">
+        {/* cabeçalho */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl font-bold tracking-tight text-[#FFFFFF]">Olá, {primeiroNome}!</h1>
+            <p className="text-sm text-[#94A3B8]">
+              {ehVend
+                ? "Gerencie suas oportunidades e acompanhe suas vendas."
+                : "Oportunidades do time. Use os filtros para ver uma vendedora ou cidade."}
+            </p>
+          </div>
+          <form method="get" className="flex h-10 w-full items-center gap-2 rounded-lg border border-[#263C60] bg-[#112448] px-3 sm:w-80 lg:w-96">
+            {[...baseQs.entries()]
+              .filter(([k]) => k !== "q")
+              .map(([k, v]) => (
+                <input key={k} type="hidden" name={k} value={v} />
+              ))}
+            <Search className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden />
+            <input
+              name="q"
+              defaultValue={searchParams.q ?? ""}
+              placeholder="Buscar cliente, telefone ou contrato"
+              aria-label="Buscar cliente, telefone ou contrato"
+              className="w-full bg-transparent text-sm text-[#F8FAFC] outline-none placeholder:text-[#94A3B8]"
+            />
+          </form>
+          <Link
+            href="/crm/novo"
+            className="flex h-10 items-center gap-1.5 rounded-lg bg-[#0052FF] px-4 text-sm font-semibold text-[#FFFFFF] hover:bg-[#0047DB]"
           >
-            <option value="">Vendedora</option>
-            {(vendedoras ?? []).map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.nome}
-              </option>
-            ))}
-          </select>
-        )}
-        <select
-          name="origem"
-          defaultValue={searchParams.origem ?? ""}
-          className="rounded-xl border border-white/70 bg-white/70 px-3 py-2 text-sm"
-        >
-          <option value="">Origem</option>
-          <option value="sz_auto">WhatsApp</option>
-          <option value="site">Site</option>
-          <option value="manual">Manual</option>
-        </select>
-        <button
-          type="submit"
-          className="rounded-xl bg-interlig-azul px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-        >
-          Filtrar
-        </button>
-      </form>
+            <Plus className="h-4 w-4" /> Nova oportunidade
+          </Link>
+        </div>
 
-      {/* período + chips + reconciliação */}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className={cn(vidro, "flex p-1 text-sm font-medium")}>
-          {[
-            { p: "hoje", r: "Hoje" },
-            { p: "semana", r: "Semana" },
-            { p: "mes", r: "Mês" },
-          ].map(({ p, r }) => (
-            <Link
-              key={p}
-              href={comPeriodo(p)}
+        {/* indicadores do agente (clicáveis: viram filtro do quadro) */}
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {cartoes.map((c) => {
+            const ativo = c.chave ? chipAtivo(c.chave) : false;
+            const Icone = c.icone;
+            const corpo = (
+              <>
+                <Icone className="mt-0.5 hidden h-7 w-7 shrink-0 opacity-90 sm:block" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold leading-tight opacity-95 sm:truncate">{c.titulo}</p>
+                  <p className="mt-0.5 text-xl font-bold tabular-nums leading-tight sm:text-2xl">
+                    {c.valor}
+                    {c.sufixo && <span className="ml-1.5 text-sm font-medium opacity-90">{c.sufixo}</span>}
+                  </p>
+                  {c.barra != null && (
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#FFFFFF]/25">
+                      <div className="h-full rounded-full bg-[#FFFFFF]" style={{ width: `${Math.min(c.barra * 100, 100)}%` }} />
+                    </div>
+                  )}
+                  <p className="mt-1 line-clamp-2 text-xs opacity-90 sm:line-clamp-none sm:truncate">{c.detalhe}</p>
+                </div>
+              </>
+            );
+            const classe = cn(
+              "flex items-start gap-3 rounded-xl p-3 sm:p-3.5",
+              c.cor,
+              ativo && "ring-2 ring-[#FFFFFF] ring-offset-2 ring-offset-[#07152F]"
+            );
+            return c.href ? (
+              <Link
+                key={c.titulo}
+                href={c.href}
+                aria-pressed={c.chave ? ativo : undefined}
+                title={c.chave ? (ativo ? "Clique para tirar o filtro" : "Clique para filtrar o quadro") : "Abrir Minhas vendas"}
+                className={cn(classe, "transition-opacity hover:opacity-95")}
+              >
+                {corpo}
+              </Link>
+            ) : (
+              <div key={c.titulo} className={classe}>
+                {corpo}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* barra de filtros */}
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#263C60] bg-[#112448] p-2">
+          <div className="flex rounded-lg bg-[#07152F] p-0.5" title="Período dos contratos fechados; os abertos aparecem sempre">
+            {[
+              { p: "hoje", r: "Hoje" },
+              { p: "semana", r: "Semana" },
+              { p: "mes", r: "Mês" },
+            ].map(({ p, r }) => (
+              <Link key={p} href={comValor("periodo", p)} className={segmento(periodoAtivo === p)}>
+                {r}
+              </Link>
+            ))}
+          </div>
+          <form method="get" className="flex flex-wrap items-center gap-2">
+            {[...baseQs.entries()]
+              .filter(([k]) => !["pop", "vend", "origem"].includes(k))
+              .map(([k, v]) => (
+                <input key={k} type="hidden" name={k} value={v} />
+              ))}
+            <select name="pop" defaultValue={searchParams.pop ?? ""} className={selectCls} aria-label="Cidade (POP)">
+              <option value="">POP: todos</option>
+              {(pops ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  POP: {p.nome}
+                </option>
+              ))}
+            </select>
+            {!ehVend && (
+              <select name="vend" defaultValue={searchParams.vend ?? ""} className={selectCls} aria-label="Vendedora">
+                <option value="">Vendedora: todas</option>
+                {(vendedoras ?? []).map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.nome}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select name="origem" defaultValue={searchParams.origem ?? ""} className={selectCls} aria-label="Origem">
+              <option value="">Origem: todas</option>
+              <option value="sz_auto">Origem: WhatsApp</option>
+              <option value="site">Origem: Site</option>
+              <option value="manual">Origem: Manual</option>
+            </select>
+            <button type="submit" className="h-9 rounded-lg border border-[#263C60] px-3 text-sm font-semibold text-[#F8FAFC] hover:bg-[#1A3260]">
+              Aplicar
+            </button>
+          </form>
+          <details className="relative">
+            <summary
               className={cn(
-                "rounded-xl px-3.5 py-1.5",
-                periodoAtivo === p
-                  ? "bg-interlig-azul text-white shadow"
-                  : "text-slate-600 hover:bg-white/70"
+                "flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg border px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden",
+                extrasAtivos > 0 ? "border-[#0052FF] bg-[#0052FF] text-[#FFFFFF]" : "border-[#263C60] text-[#F8FAFC] hover:bg-[#1A3260]"
               )}
             >
-              {r}
+              <SlidersHorizontal className="h-4 w-4" /> Filtros{extrasAtivos > 0 ? ` (${extrasAtivos})` : ""}
+            </summary>
+            <div className="absolute left-0 z-30 mt-1.5 w-64 rounded-lg border border-[#263C60] bg-[#0B1D40] p-1.5 shadow-lg">
+              {filtrosExtras.map((c) => (
+                <Link
+                  key={c.chave}
+                  href={comChip(c.chave)}
+                  aria-pressed={chipAtivo(c.chave)}
+                  className={cn(
+                    "flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm",
+                    chipAtivo(c.chave) ? "bg-[#0052FF] text-[#FFFFFF]" : "text-[#CBD5E1] hover:bg-[#1A3260]"
+                  )}
+                >
+                  {c.rotulo}
+                  {chipAtivo(c.chave) && <span aria-hidden>✓</span>}
+                </Link>
+              ))}
+            </div>
+          </details>
+          <div className="flex rounded-lg bg-[#07152F] p-0.5" aria-label="Ordem dos cartões">
+            <Link href={comValor("ordem", null)} className={segmento(filtros.ordem !== "chegada")} title="Atrasados, retornos de hoje e pendências primeiro">
+              Prioridade
             </Link>
-          ))}
-        </div>
-        {chips.map((c) => (
-          <Link
-            key={c.chave}
-            href={comChip(c.chave)}
-            className={cn(
-              "rounded-full border px-3 py-1.5 text-xs font-medium backdrop-blur transition-colors",
-              chipAtivo(c.chave)
-                ? "border-interlig-azul bg-interlig-azul text-white shadow"
-                : "border-white/70 bg-white/55 text-slate-600 hover:bg-white/80"
-            )}
-          >
-            {c.rotulo}
-          </Link>
-        ))}
-        <div className="ml-auto flex items-center gap-2">
-          <AtualizarSz />
-          <ExportarCsv
-            vendedoras={vendedoras ?? []}
-            motivos={motivosExport ?? []}
-            de={periodo.de}
-            ate={periodo.ate}
-            mostrarVendedora={!ehVend}
-          />
-          <span className="rounded-full border border-emerald-200/70 bg-emerald-50/80 px-3 py-1.5 text-xs font-semibold text-emerald-700 backdrop-blur">
-            ✓ Reconciliação com SGP{" "}
-            {d.kpis.reconciliacao.taxa === null
-              ? "—"
-              : formatarPercentual(d.kpis.reconciliacao.taxa, 0)}
-          </span>
-        </div>
-      </div>
-
-      {/* aviso de virada de mês (últimos 3 dias): funil começa o mês limpo */}
-      {(() => {
-        const stm = new Date(Date.now() - 3 * 3600_000);
-        const ultimoDia = new Date(Date.UTC(stm.getUTCFullYear(), stm.getUTCMonth() + 1, 0));
-        const diasParaFim = ultimoDia.getUTCDate() - stm.getUTCDate();
-        const abertosTotal =
-          d.colunas.pre_cadastro.length +
-          d.colunas.novo.length +
-          d.colunas.em_atendimento.length +
-          d.colunas.aguardando.length;
-        if (diasParaFim > 3 || abertosTotal === 0) return null;
-        return (
-          <div className="mb-4 rounded-2xl border border-amber-300/80 bg-amber-50/90 px-4 py-3 text-sm text-amber-900 shadow-sm">
-            ⏳ <strong>Virada de mês:</strong> {abertosTotal} negociação(ões) em aberto precisam de
-            desfecho até {String(ultimoDia.getUTCDate()).padStart(2, "0")}/
-            {String(ultimoDia.getUTCMonth() + 1).padStart(2, "0")} — Vendida ou Não convertida com o
-            motivo. O que ficar aberto será fechado automaticamente como{" "}
-            <em>&quot;Mês encerrado sem conversão&quot;</em> no dia 1º (dá para reabrir em até 30 dias se a
-            negociação continuar).
+            <Link href={comValor("ordem", "chegada")} className={segmento(filtros.ordem === "chegada")} title="Os mais novos primeiro">
+              Mais novos
+            </Link>
           </div>
-        );
-      })()}
-
-      {/* KPIs */}
-      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <div
-          className={cn(
-            vidro,
-            "border-emerald-200/60 bg-gradient-to-br from-emerald-50/80 to-white/50 p-4"
+          {temFiltro && (
+            <Link href={`/crm${searchParams.periodo ? `?periodo=${searchParams.periodo}` : ""}`} className="px-1.5 text-sm font-medium text-[#93C5FD] hover:underline">
+              Limpar filtros
+            </Link>
           )}
-        >
-          <p className="text-xs font-semibold text-emerald-700">Conversão real 📈</p>
-          {/* decisão do gestor (17/09): a taxa é sobre o TOTAL recebido no
-              período — convertidos ÷ recebidos, sem excluir os em aberto */}
-          <p className="mt-1 text-3xl font-bold tabular-nums text-slate-900">
-            {d.kpis.recebidosPeriodo === 0
-              ? "—"
-              : `${Math.round((d.kpis.conversao.convertidos / d.kpis.recebidosPeriodo) * 100)}%`}
-          </p>
-          <p className="mt-0.5 text-xs text-slate-500">
-            {d.kpis.conversao.convertidos} convertidos de {d.kpis.recebidosPeriodo} recebidos
-            {d.kpis.recebidosPeriodo > d.kpis.conversao.fechados &&
-              ` · ${d.kpis.recebidosPeriodo - d.kpis.conversao.fechados} ainda em aberto`}
-          </p>
-        </div>
-        <div
-          className={cn(vidro, "border-sky-200/60 bg-gradient-to-br from-sky-50/80 to-white/50 p-4")}
-        >
-          <p className="text-xs font-semibold text-sky-700">Pipeline em aberto 📊</p>
-          <p className="mt-1 text-3xl font-bold tabular-nums text-slate-900">
-            {formatarMoedaKpi(d.kpis.pipeline.valor)}
-          </p>
-          <p className="mt-0.5 text-xs text-slate-500">
-            {d.kpis.pipeline.quantidade} oportunidade{d.kpis.pipeline.quantidade === 1 ? "" : "s"}{" "}
-            ativa{d.kpis.pipeline.quantidade === 1 ? "" : "s"}
-          </p>
-        </div>
-        <div
-          className={cn(
-            vidro,
-            "border-amber-200/60 bg-gradient-to-br from-amber-50/80 to-white/50 p-4"
-          )}
-        >
-          <p className="text-xs font-semibold text-amber-700">Tickets em risco ⚠️</p>
-          <p className="mt-1 text-3xl font-bold tabular-nums text-slate-900">
-            {d.kpis.emRisco.total}
-          </p>
-          <p className="mt-0.5 text-xs text-slate-500">
-            {d.kpis.emRisco.semVendedor} sem vendedora · {d.kpis.emRisco.semContato24h} sem contato
-          </p>
-        </div>
-        <div
-          className={cn(vidro, "border-rose-200/60 bg-gradient-to-br from-rose-50/80 to-white/50 p-4")}
-        >
-          <p className="text-xs font-semibold text-rose-700">1ª tratativa ⏰</p>
-          <p className="mt-1 text-3xl font-bold tabular-nums text-slate-900">{t1aRotulo}</p>
-          <p className="mt-0.5 text-xs text-slate-500">meta: responder em até 2h</p>
-        </div>
-      </div>
-
-      {/* funil */}
-      <div className={cn(vidro, "mb-4 overflow-x-auto p-2")}>
-        <div className="flex min-w-[640px] items-stretch">
-          {d.funilEtapas.map((f, i) => (
-            <div key={f.etapa} className="flex flex-1 items-center">
-              <div
-                className={cn(
-                  "flex-1 rounded-xl bg-gradient-to-b to-white/40 px-3 py-2 text-center",
-                  TOM_COLUNA[f.etapa].fundo
-                )}
-              >
-                <p className={cn("truncate text-xs font-bold", TOM_COLUNA[f.etapa].texto)}>
-                  {f.rotulo}
-                </p>
-                <p className="text-xl font-bold tabular-nums text-slate-900">{f.quantidade}</p>
-                <p className="text-[11px] tabular-nums text-slate-500">{formatarMoeda(f.valor)}</p>
-              </div>
-              {i < d.funilEtapas.length - 1 && (
-                <span className="shrink-0 px-1.5 text-xs font-bold tabular-nums text-slate-400">
-                  {f.conversaoPct === null ? "—" : `${f.conversaoPct}%`} →
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* corpo: kanban + trilho lateral */}
-      <div className="">
-        <div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            {COLUNAS_TRILHA.map((etapa) => {
-              const itens = d.colunas[etapa];
-              const total = itens.reduce((s, t) => s + (t.valor ?? 0), 0);
-              // a lista "Fora da conversão" não é de perdidos: tom neutro, não o vermelho
-              const tom = TOM_COLUNA[etapa === "proposta" && filtros.foraDaConversao ? "novo" : etapa];
-              return (
-                <div key={etapa} className={cn(vidro, "flex min-w-0 flex-col", tom.borda)}>
-                  <div
-                    className={cn(
-                      "rounded-t-2xl bg-gradient-to-b to-transparent px-3 py-2.5",
-                      tom.fundo
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <p className={cn("truncate text-sm font-bold", tom.texto)}>
-                        {etapa === "proposta"
-                          ? filtros.foraDaConversao
-                            ? "Fora da conversão"
-                            : "Não convertido"
-                          : d.funilEtapas.find((f) => f.etapa === etapa)?.rotulo}
-                      </p>
-                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-600">
-                        {itens.length}
-                      </span>
-                    </div>
-                    <p className="text-[11px] font-semibold tabular-nums text-slate-500">
-                      {formatarMoeda(total)}
-                    </p>
-                  </div>
-                  <div
-                    className="flex flex-col gap-2 overflow-y-auto p-2"
-                    style={{ maxHeight: "30rem" }}
-                  >
-                    {itens.map((t) =>
-                      etapa === "fechado" && t.desfecho === "convertido" ? (
-                        <CartaoVendida key={t.id} t={t} linkTemplate={linkTemplate} />
-                      ) : (
-                        <CartaoGlass key={t.id} t={t} hoje={hoje} podeExcluir={usuario.perfil === "gestor"} />
-                      )
-                    )}
-                    {itens.length === 0 && (
-                      <div className="flex flex-col items-center gap-1 py-8 text-center text-slate-400">
-                        <span className="text-2xl">📝</span>
-                        <p className="text-xs">Nenhum ticket nesta etapa</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* follow-ups pendentes (resumo IA das conversas do SZ) */}
-          {pendentesIa.length > 0 && (
-            <div className={cn(vidro, "mt-4 p-4")}>
-              <p className="mb-1 text-sm font-bold text-slate-800">
-                🔔 Follow-ups pendentes ({pendentesIa.length})
-                {dataLeituraLabel && (
-                  <span className="ml-2 text-xs font-normal text-slate-400">
-                    conversas de {dataLeituraLabel}
-                  </span>
-                )}
-              </p>
-              <p className="mb-3 text-xs text-slate-500">
-                Resumo do último dia de atendimento — priorize pela cor da urgência
-              </p>
-              <div className="grid gap-3 lg:grid-cols-2">
-                {pendentesIa.slice(0, 6).map((f) => (
-                  <div
-                    key={f.id}
-                    className={cn(
-                      "rounded-xl border bg-white/80 p-3 backdrop-blur",
-                      f.urgencia === "alta"
-                        ? "border-rose-300/80"
-                        : f.urgencia === "media"
-                          ? "border-amber-300/80"
-                          : "border-emerald-300/70"
-                    )}
-                  >
-                    <div className="mb-1 flex flex-wrap items-center gap-2">
-                      <span
-                        className={cn(
-                          "rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wide",
-                          f.urgencia === "alta"
-                            ? "bg-rose-500 text-white"
-                            : f.urgencia === "media"
-                              ? "bg-amber-400 text-amber-950"
-                              : "bg-emerald-500 text-white"
-                        )}
-                      >
-                        {f.urgencia === "alta" ? "● Alta" : f.urgencia === "media" ? "● Média" : "● Baixa"}
-                      </span>
-                      <Link
-                        href={`/crm/${f.id}`}
-                        className="min-w-0 truncate text-sm font-bold text-slate-800 hover:text-primary hover:underline"
-                      >
-                        {f.cliente_nome}
-                      </Link>
-                      <span className="ml-auto text-[11px] text-slate-400">
-                        {f.vendedores?.nome ?? "sem vendedora"}
-                      </span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-slate-600">{f.resumo_tratativa}</p>
-                    <div className="mt-2">
-                      <FollowupFeito ticketId={f.id} compacto />
-                    </div>
-                    {f.proxima_abordagem && (
-                      <p className="mt-1.5 rounded-lg bg-sky-50/80 px-2.5 py-1.5 text-xs font-medium text-sky-800">
-                        ➜ {f.proxima_abordagem}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-              {pendentesIa.length > 6 && (
-                <details className="mt-3">
-                  <summary className="cursor-pointer text-xs font-medium text-primary hover:underline">
-                    mostrar mais {pendentesIa.length - 6} follow-up(s)
-                  </summary>
-                  <div className="mt-3 grid gap-3 lg:grid-cols-2">
-{pendentesIa.slice(6).map((f) => (
-                  <div
-                    key={f.id}
-                    className={cn(
-                      "rounded-xl border bg-white/80 p-3 backdrop-blur",
-                      f.urgencia === "alta"
-                        ? "border-rose-300/80"
-                        : f.urgencia === "media"
-                          ? "border-amber-300/80"
-                          : "border-emerald-300/70"
-                    )}
-                  >
-                    <div className="mb-1 flex flex-wrap items-center gap-2">
-                      <span
-                        className={cn(
-                          "rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wide",
-                          f.urgencia === "alta"
-                            ? "bg-rose-500 text-white"
-                            : f.urgencia === "media"
-                              ? "bg-amber-400 text-amber-950"
-                              : "bg-emerald-500 text-white"
-                        )}
-                      >
-                        {f.urgencia === "alta" ? "● Alta" : f.urgencia === "media" ? "● Média" : "● Baixa"}
-                      </span>
-                      <Link
-                        href={`/crm/${f.id}`}
-                        className="min-w-0 truncate text-sm font-bold text-slate-800 hover:text-primary hover:underline"
-                      >
-                        {f.cliente_nome}
-                      </Link>
-                      <span className="ml-auto text-[11px] text-slate-400">
-                        {f.vendedores?.nome ?? "sem vendedora"}
-                      </span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-slate-600">{f.resumo_tratativa}</p>
-                    <div className="mt-2">
-                      <FollowupFeito ticketId={f.id} compacto />
-                    </div>
-                    {f.proxima_abordagem && (
-                      <p className="mt-1.5 rounded-lg bg-sky-50/80 px-2.5 py-1.5 text-xs font-medium text-sky-800">
-                        ➜ {f.proxima_abordagem}
-                      </p>
-                    )}
-                  </div>
-                ))}
-                  </div>
-                </details>
-              )}
-            </div>
-          )}
-
-          {/* painéis de apoio (atenção, fechar o dia, fechados, perdidos, rodapé)
-              retirados em 05/12/2026 a pedido do Paulo; fica só a planilha */}
-          <div className="mt-3 flex justify-end">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <AtualizarSz />
+            <ExportarCsv
+              vendedoras={vendedoras ?? []}
+              motivos={motivosExport ?? []}
+              de={periodo.de}
+              ate={periodo.ate}
+              mostrarVendedora={!ehVend}
+            />
             <a
               href={`/api/crm/exportar?situacao=nao_convertido&de=${periodo.de}&ate=${periodo.ate}`}
-              className={cn(vidro, "px-3.5 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50")}
+              className="rounded-lg border border-[#263C60] bg-[#112448] px-3 py-1.5 text-xs font-semibold text-[#F8FAFC] hover:bg-[#1A3260]"
               title="Baixa a planilha (CSV) com os perdidos do período para contato posterior"
             >
-              ⬇ Exportar perdidos (planilha)
+              ⬇ Perdidos
             </a>
+            {!ehVend && (
+              <span className="rounded-lg bg-[#064E3B] px-2.5 py-1.5 text-xs font-semibold text-[#A7F3D0]" title="Vendas do período já casadas com o contrato do SGP">
+                Reconciliação SGP{" "}
+                {d.kpis.reconciliacao.taxa === null ? "—" : formatarPercentual(d.kpis.reconciliacao.taxa, 0)}
+              </span>
+            )}
           </div>
         </div>
 
+        {diasParaFim <= 3 && d.agente.ativos > 0 && (
+          <p className="rounded-lg bg-[#FBBF24] px-3 py-2 text-xs text-[#1C1917]">
+            <strong>Virada de mês:</strong> {d.agente.ativos} negociação(ões) em aberto precisam de desfecho até{" "}
+            {ddmm(fimMes.toISOString().slice(0, 10))}. O que ficar aberto fecha sozinho como &quot;Mês encerrado sem
+            conversão&quot; no dia 1º (dá para reabrir em até 30 dias).
+          </p>
+        )}
+      </div>
+
+      {/* quadro: ocupa o resto da tela; cada coluna rola sozinha */}
+      <div className="min-h-0 flex-1 px-4 pb-4 pt-3 lg:px-6">
+        <div className="flex h-full snap-x snap-mandatory gap-3 overflow-x-auto pb-1 lg:snap-none">
+          {colunas.map((etapa) => {
+            const e = ETAPAS[etapa === "proposta" && filtros.foraDaConversao ? "pre_cadastro" : etapa];
+            const Icone = e.icone;
+            const itens = d.colunas[etapa];
+            const rotulo = etapa === "proposta" && filtros.foraDaConversao ? "Fora da conversão" : e.rotulo;
+            const unica = colunas.length === 1;
+            return (
+              <section
+                key={etapa}
+                aria-label={rotulo}
+                className={cn(
+                  "flex min-w-[264px] flex-1 snap-start flex-col overflow-hidden rounded-xl border border-[#263C60] bg-[#112448]",
+                  !unica && "max-w-[420px]"
+                )}
+              >
+                <header className={cn("flex shrink-0 items-center gap-2 px-3 py-2.5", e.fundo, e.texto)}>
+                  <Icone className="h-4 w-4 shrink-0" aria-hidden />
+                  <h2 className="min-w-0 flex-1 truncate text-sm font-bold">{rotulo}</h2>
+                  <span className={cn("rounded-full bg-[#FFFFFF] px-2 py-0.5 text-xs font-bold tabular-nums", e.contagem)}>
+                    {itens.length}
+                  </span>
+                </header>
+                <div
+                  className={cn(
+                    "min-h-0 flex-1 overflow-y-auto p-2 max-lg:max-h-[70vh]",
+                    unica ? "grid content-start gap-2 sm:grid-cols-2 xl:grid-cols-4" : "flex flex-col gap-2"
+                  )}
+                >
+                  {itens.map((t) => (
+                    <Cartao
+                      key={t.id}
+                      t={t}
+                      horasSla={horasSla}
+                      linkTemplate={linkTemplate}
+                      linkSz={linkSz}
+                      mostrarVendedora={!ehVend}
+                      podeExcluir={usuario.perfil === "gestor"}
+                    />
+                  ))}
+                  {itens.length === 0 && (
+                    <div className="flex flex-col items-center gap-3 px-2 py-10 text-center">
+                      <p className="text-sm text-[#94A3B8]">Nenhuma oportunidade nesta etapa</p>
+                      {etapa === "pre_cadastro" && (
+                        <Link
+                          href="/crm/novo"
+                          className="flex items-center gap-1.5 rounded-lg border border-[#0052FF] px-3 py-1.5 text-sm font-semibold text-[#93C5FD] hover:bg-[#0052FF] hover:text-[#FFFFFF]"
+                        >
+                          <Plus className="h-4 w-4" /> Adicionar cliente
+                        </Link>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
