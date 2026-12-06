@@ -56,7 +56,7 @@ const ETAPAS: Record<
 
 // "Criação do contrato" saiu do quadro (02/12/2026) e cai em Contato inicial.
 // "Não convertido" sai do quadro de trabalho: abre pelo filtro.
-const COLUNAS_QUADRO: EtapaTicket[] = ["pre_cadastro", "novo", "em_atendimento", "fechado"];
+const COLUNAS_QUADRO: EtapaTicket[] = ["pre_cadastro", "novo", "em_atendimento", "fechado", "proposta"];
 
 const ETIQUETA: Record<"vermelho" | "amarelo" | "azul" | "roxo" | "verde" | "cinza", string> = {
   vermelho: "bg-[#FEE2E2] text-[#B91C1C]",
@@ -560,7 +560,7 @@ export default async function CrmPage({
                 key={etapa}
                 aria-label={rotulo}
                 className={cn(
-                  "flex min-w-[264px] flex-1 snap-start flex-col overflow-hidden rounded-xl border border-[#263C60] bg-[#112448]",
+                  "flex min-w-[264px] flex-1 snap-start lg:min-w-[220px] flex-col overflow-hidden rounded-xl border border-[#263C60] bg-[#112448]",
                   !unica && "max-w-[420px]"
                 )}
               >
