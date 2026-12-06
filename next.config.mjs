@@ -5,7 +5,7 @@ const nextConfig = {
   // 13/11/2026 (docs/decisoes.md): favoritos e avisos antigos que apontam para
   // eles voltam para a tela inicial do perfil em vez de cair numa página 404
   async redirects() {
-    return ["/performance", "/performance/:resto*", "/tv/performance", "/corporativo", "/qualidade"].map((source) => ({
+    return ["/performance", "/performance/:resto*", "/tv/performance", "/corporativo", "/qualidade", "/interchat", "/interchat/:resto*"].map((source) => ({
       source,
       destination: "/",
       permanent: false,

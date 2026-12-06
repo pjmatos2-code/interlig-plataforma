@@ -18,7 +18,6 @@ export type ItemNav = {
  * Fonte única: mudou a matriz, muda aqui — e a RLS acompanha em 0002_rls.sql.
  */
 export const ITENS_NAV: ItemNav[] = [
-  { href: "/interchat",     rotulo: "InterChat",   icone: "MessagesSquare",  perfis: ["gestor", "supervisor", "vendedora", "vendedora_externa", "agente_corporativo", "financeiro", "agente_atendimento", "agente_retencao", "gestor_tecnico", "gestor_infraestrutura", "direcao"] },
   // Meu Dia arquivado em 26/11/2026 (MEU_DIA_ATIVO em lib/meu-dia/regras.ts)
   ...(MEU_DIA_ATIVO
     ? ([
