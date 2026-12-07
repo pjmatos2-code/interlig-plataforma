@@ -204,24 +204,30 @@ export type LeituraAssinaturas = {
  */
 export function lerAssinaturas(t: Tabela): LeituraAssinaturas {
   const vazio = { ids: new Set<string>(), contratos: new Map<string, Set<string>>(), linhas: 0 };
-  const cab = cabecalho(t, [/contrato/]);
+  // "Contrato", "Cliente Contrato" (SGPsign: "581 - NOME"), "Nº Contrato"…
+  // — célula curta, para não confundir com o título "Relatório de Contrato…"
+  const COL_CONTRATO = /^(cliente[ /-]*)?(n.? ?)?contrato( ?[/-] ?cliente)?$/;
+  const cab = cabecalho(t, [COL_CONTRATO]);
   if (!cab) {
     return { ...vazio, erro: "Não achei a coluna Contrato na planilha de assinaturas." };
   }
   const cab0 = t[cab.linha].map(norm);
-  const cContrato = cab.col(/^contrato$|^contrato\b|^n.? ?contrato/);
+  const cContrato = cab.col(COL_CONTRATO);
+  const cStatus = cab.col(/^status/);
   const colsAss = cab0
     .map((h, i) => ({ h, i }))
     .filter(({ h }) => /assinatura|assinou|assinado/.test(h) && !/data|tipo|eletronica$/.test(h))
     .map(({ i }) => i);
-  const cData = cab.col(/^data/);
 
   for (const l of t.slice(cab.linha + 1)) {
     const texto = l.join(" ");
     const contrato = (l[cContrato] ?? "").match(/\d+/)?.[0];
     if (!contrato) continue;
-    // só aditivo de fidelidade: se a linha diz o documento, tem que ser ele
-    if (/aditivo/i.test(texto) && !/fidelidade/i.test(texto)) continue;
+    // só aditivo: contrato inicial e outros documentos ficam de fora
+    if (/contrato inicial|termo de adesao|distrato/i.test(norm(texto))) continue;
+    if (/aditivo/i.test(texto) && /mudanca de plano|mudanca de endereco|cancelamento/i.test(norm(texto))) continue;
+    // status do SGPsign: só "Finalizado" (cliente e provedor assinaram)
+    if (cStatus >= 0 && !/finaliz|assinad|conclu/i.test(l[cStatus] ?? "")) continue;
     if (colsAss.length >= 2 && !colsAss.every((i) => SIM.test(norm(l[i] ?? "")) || !!dataHoraDe(l[i] ?? ""))) {
       continue;
     }
@@ -229,7 +235,8 @@ export function lerAssinaturas(t: Tabela): LeituraAssinaturas {
     const id = texto.match(/Aditivo de Fidelidade ID:?\s*(\d+)/i)?.[1];
     if (id) vazio.ids.add(id);
     const datas = vazio.contratos.get(contrato) ?? new Set<string>();
-    const d = cData >= 0 ? dataHoraDe(l[cData] ?? "")?.data : undefined;
+    // data da assinatura: a primeira data que aparecer na linha
+    const d = l.map((c) => dataHoraDe(c ?? "")?.data).find(Boolean);
     datas.add(d ?? "*");
     vazio.contratos.set(contrato, datas);
   }

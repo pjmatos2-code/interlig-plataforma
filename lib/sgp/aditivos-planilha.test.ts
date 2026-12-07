@@ -62,6 +62,18 @@ describe("assinaturas", () => {
     ]);
     expect(assinado(ad, s)).toBe(false);
   });
+  it("layout real do SGPsign (Cliente Contrato + Status Finalizado)", () => {
+    const s = lerAssinaturas([
+      ["Relatório de Contrato - Assinatura Eletrônica"],
+      ["ID", "Cliente Contrato", "POP", "Gateway", "Tipo Documento", "Status Atual", "Status Atual", "Status Atual"],
+      ["", "", "", "", "", "Status", "Data Alteração", "Usuário"],
+      ["41446", "12422 - FULANO", "Altamira-PA", "SGPSign", "Aditivo", "Finalizado", "07/12/2026 11:23:01", "system"],
+      ["41447", "999 - OUTRO", "Altamira-PA", "SGPSign", "Aditivo", "Pendente", "07/12/2026 11:23:01", "system"],
+    ]);
+    expect(s.linhas).toBe(1);
+    expect(assinado(ad, s)).toBe(true);
+    expect(s.contratos.has("999")).toBe(false);
+  });
   it("assinatura antes do aditivo não vale", () => {
     const s = lerAssinaturas([["Contrato", "Data"], ["12422", "01/12/2026"]]);
     expect(assinado(ad, s)).toBe(false);
