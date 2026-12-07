@@ -255,8 +255,10 @@ export async function rodarRotinas(orcamentoMs = 172_000) {
   // não cabe aqui. O relatório Crescimento do painel parou com a verificação
   // anti-robô do login (lib/sgp/crescimento.ts fica para quando voltar).
 
-  // fidelidade da base (01/10/2026): relatório pesado no SGP (~70s para as
-  // três unidades) — roda fora do expediente, 1x/dia, continuando de onde parou
+  // fidelidade da base (01/10/2026): fora do expediente, 1x/dia. Desde
+  // 07/12/2026 pela API do SGP (lib/sgp/fidelidade-api.ts): a base inteira
+  // leva ~8 min, então cada ciclo lê uma parte e o próximo continua de onde
+  // parou. O relatório do painel parou com a verificação anti-robô do login.
   fidelidade: {
     if (noExpediente(Date.now()) || restante() < 60_000) break fidelidade;
     const { data: maisAntiga } = await admin
@@ -265,10 +267,13 @@ export async function rodarRotinas(orcamentoMs = 172_000) {
       .order("atualizado_em", { ascending: true })
       .limit(1)
       .maybeSingle();
-    if (!fidelidadeNaVez(Date.now(), maisAntiga?.atualizado_em as string | undefined)) break fidelidade;
     const ini = Date.now();
-    const { atualizarResumoFidelidade } = await import("@/lib/sgp/fidelidade");
-    const f = await atualizarResumoFidelidade(restante() - 10_000);
+    const { passoFidelidadeApi } = await import("@/lib/sgp/fidelidade-api");
+    const f = await passoFidelidadeApi(
+      Math.min(restante() - 10_000, 150_000),
+      fidelidadeNaVez(Date.now(), maisAntiga?.atualizado_em as string | undefined)
+    );
+    if (f.parado) break fidelidade;
     await registrar(admin, "fidelidade", ini, {
       ok: f.ok,
       registros: f.lidas,

@@ -38,7 +38,7 @@ const ORGAO_PUBLICO =
   /PREFEITURA|FUNDO MUNICIPAL|SECRETARIA|MUNIC[IÍ]PIO|C[AÂ]MARA MUNICIPAL|PREF\.? ?ATM|SEMED|SESPA|CENTRO REGIONAL DE SA[UÚ]DE|GOVERNO|ESTADO DO PAR|FUNDA[CÇ][AÃ]O NACIONAL|FUNDA[CÇ][AÃ]O INSTITUTO BRASILEIRO|AG[EÊ]NCIA BRASILEIRA|CONSELHO ESCOLAR|CONS[OÓ]RCIO POLICL|POL[IÍ]CIA MILITAR|MINIST[EÉ]RIO P[UÚ]BLICO|TRIBUNAL|DEFENSORIA|INSTITUTO FEDERAL|UNIVERSIDADE FEDERAL/i;
 const PLANO_ISENTO = /ISENT|CORTESIA|CONTROLE INTERNO/i;
 
-function motivoExclusao(texto: string, mensalidadeZero: boolean): string | null {
+export function motivoExclusao(texto: string, mensalidadeZero: boolean): string | null {
   if (PERMUTA.test(texto)) return "permuta";
   if (ORGAO_PUBLICO.test(texto)) return "órgão público";
   if (mensalidadeZero || PLANO_ISENTO.test(texto.replace(/PLAY ISENTO/gi, ""))) return "isento";
