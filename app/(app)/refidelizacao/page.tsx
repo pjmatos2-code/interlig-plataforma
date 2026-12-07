@@ -12,7 +12,7 @@ export default async function RefidelizacaoPage({
 }: {
   searchParams: { mes?: string };
 }) {
-  await exigirPerfil(["gestor", "direcao"]);
+  const usuario = await exigirPerfil(["gestor", "direcao"]);
   const mes = /^\d{4}-\d{2}$/.test(searchParams.mes ?? "")
     ? `${searchParams.mes}-01`
     : primeiroDiaDoMes(hojeIso());
@@ -27,7 +27,7 @@ export default async function RefidelizacaoPage({
         titulo="Refidelização — Setor de Atendimento"
         descricao="Comissão por aditivo aprovado no SGP e com as duas assinaturas no SGPsign. Meta: 150 planos/mês por atendente (base: valor mensal, sem desconto)."
       />
-      <PainelRefidelizacao dados={dados} baseSgp={baseSgp} />
+      <PainelRefidelizacao dados={dados} baseSgp={baseSgp} podeImportar={usuario.perfil === "gestor"} />
     </>
   );
 }

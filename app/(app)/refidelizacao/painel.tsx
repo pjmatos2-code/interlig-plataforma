@@ -9,10 +9,10 @@ import {
   CircleDollarSign,
   Wallet,
   Target,
-  RefreshCw,
   Stamp,
   Eye,
   ExternalLink,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AvatarAgente } from "@/components/ui/avatar-agente";
@@ -24,7 +24,7 @@ import {
   decidirEmLote,
   limparDecisao,
   ajustarValor,
-  sincronizar,
+  importarPlanilha,
   type Resultado,
 } from "./acoes";
 
@@ -332,9 +332,11 @@ function Detalhe({
 export function PainelRefidelizacao({
   dados,
   baseSgp,
+  podeImportar = false,
 }: {
   dados: RefidelizacaoMes;
   baseSgp: string | null;
+  podeImportar?: boolean;
 }) {
   const router = useRouter();
   const [agenteFiltro, setAgenteFiltro] = useState<string | null>(null);
@@ -347,6 +349,7 @@ export function PainelRefidelizacao({
   const [modoLote, setModoLote] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [importando, setImportando] = useState(false);
 
   const todas = useMemo(
     () => dados.agentes.flatMap((a) => a.linhas.map((l) => ({ ...l, nomeAgente: a.nome ?? a.agente }))),
@@ -488,20 +491,16 @@ export function PainelRefidelizacao({
           </label>
           <div className="ml-auto flex items-center gap-2">
             {aviso && <span className="max-w-[16rem] text-xs text-muted-foreground">{aviso}</span>}
-            <button
-              type="button"
-              disabled={ocupado}
-              onClick={async () => {
-                setOcupado(true);
-                const r = await sincronizar(dados.competencia);
-                setOcupado(false);
-                setAviso(r.erro ?? r.ok ?? null);
-                router.refresh();
-              }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
-            >
-              <RefreshCw className="h-4 w-4" /> Sincronizar com o SGP
-            </button>
+            {podeImportar && (
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => setImportando((v) => !v)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+              >
+                <FileSpreadsheet className="h-4 w-4" /> Importar planilha do SGP
+              </button>
+            )}
             <button
               type="button"
               disabled={selecionados.size === 0 || ocupado}
@@ -513,6 +512,83 @@ export function PainelRefidelizacao({
           </div>
         </CardContent>
       </Card>
+
+      {importando && (
+        <Card className="border-primary/40">
+          <CardContent className="p-4">
+            <form
+              className="flex flex-col gap-4"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setOcupado(true);
+                setAviso(null);
+                const r: Resultado = await importarPlanilha(new FormData(e.currentTarget));
+                setOcupado(false);
+                setAviso(r.erro ?? r.ok ?? null);
+                if (r.ok) {
+                  setImportando(false);
+                  router.refresh();
+                }
+              }}
+            >
+              <div>
+                <p className="text-sm font-semibold">Importar planilhas exportadas do SGP</p>
+                <p className="text-xs text-muted-foreground">
+                  Pode importar de novo sempre que quiser: o que já existe é atualizado e as decisões da gestão
+                  continuam valendo.
+                </p>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium">1. Relatório de Aditivos (obrigatória)</span>
+                  <span className="text-xs text-muted-foreground">
+                    Aditivos · Status Aprovado · Tipo Fidelidade · período do mês · botão Excel
+                  </span>
+                  <input
+                    name="aditivos"
+                    type="file"
+                    required
+                    accept=".xlsx,.xls,.csv,.html,.htm"
+                    className="text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5 file:text-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium">2. Assinatura Eletrônica — SGPsign (opcional)</span>
+                  <span className="text-xs text-muted-foreground">
+                    Relatórios › Contrato › Assinatura eletrônica · Fidelidade · cliente e provedor = Sim
+                  </span>
+                  <input
+                    name="assinaturas"
+                    type="file"
+                    accept=".xlsx,.xls,.csv,.html,.htm"
+                    className="text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5 file:text-sm"
+                  />
+                </label>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Sem a planilha de assinaturas, os aditivos novos entram como &quot;Aguardando assinatura&quot; e podem ser
+                liberados pelo &quot;Aprovar em lote&quot;.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  disabled={ocupado}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
+                >
+                  <FileSpreadsheet className="h-4 w-4" /> {ocupado ? "Importando…" : "Importar"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportando(false)}
+                  className="inline-flex h-9 items-center rounded-md border px-3 text-sm hover:bg-muted"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
 
       {modoLote && (
         <Card className="border-primary/40">

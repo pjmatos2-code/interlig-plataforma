@@ -89,7 +89,15 @@ export async function sincronizar(mes?: string): Promise<Resultado> {
   const { primeiroDiaDoMes, hojeIso } = await import("@/lib/datas");
   const { sincronizarAditivos } = await import("@/lib/sgp/aditivos");
   const r = await sincronizarAditivos(mes ?? primeiroDiaDoMes(hojeIso()));
-  if (!r.ok) return { erro: r.erro ?? "Falha na sincronização." };
+  if (!r.ok) {
+    // painel atrás do ALTCHA desde 04/12/2026: a gestão importa a planilha
+    if (/login recusado|CSRF/i.test(r.erro ?? "")) {
+      return {
+        erro: "A leitura automática do SGP está bloqueada. A gestão atualiza os aditivos pela planilha do SGP.",
+      };
+    }
+    return { erro: r.erro ?? "Falha na sincronização." };
+  }
   revalidar();
   return { ok: `${r.lidos} aditivo(s) lidos · ${r.validos} com as duas assinaturas.` };
 }
@@ -117,4 +125,36 @@ export async function decidirEmLote(ids: string[], motivo: string): Promise<Resu
   if (error) return { erro: error.message };
   revalidar();
   return { ok: `${ids.length} aditivo(s) liberados.` };
+}
+
+/**
+ * Importa as planilhas exportadas do painel do SGP (Relatório de Aditivos e,
+ * opcional, Assinatura Eletrônica). Só a gestão: a planilha vira base de
+ * comissão, então não pode vir de quem é comissionado por ela.
+ */
+export async function importarPlanilha(form: FormData): Promise<Resultado> {
+  await exigirPerfil(["gestor"]);
+  const aditivos = form.get("aditivos");
+  const assinaturas = form.get("assinaturas");
+  if (!(aditivos instanceof File) || aditivos.size === 0) {
+    return { erro: "Escolha a planilha do Relatório de Aditivos." };
+  }
+  const { importarPlanilhasAditivos } = await import("@/lib/sgp/aditivos-importar");
+  try {
+    const r = await importarPlanilhasAditivos(
+      aditivos,
+      assinaturas instanceof File && assinaturas.size > 0 ? assinaturas : null
+    );
+    if (!r.ok) return { erro: r.erro ?? "Não foi possível importar." };
+    revalidar();
+    const partes = [
+      `${r.gravados} aditivo(s) importados`,
+      `${r.assinados} com as duas assinaturas`,
+      ...(r.ignoradas ? [`${r.ignoradas} linha(s) sem contrato/data`] : []),
+      ...r.avisos,
+    ];
+    return { ok: partes.join(" · ") + "." };
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : String(e) };
+  }
 }

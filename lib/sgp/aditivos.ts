@@ -221,27 +221,39 @@ export async function sincronizarAditivos(mesIso: string): Promise<ResultadoSync
     return { ok: false, lidos: 0, gravados: 0, validos: 0, erro: e instanceof Error ? e.message : String(e) };
   }
 
-  // valores: contrato + plano, para normalizar cobrança anual
+  const gravados = await gravarAditivos(lista);
+
+  return {
+    ok: true,
+    lidos: lista.length,
+    gravados,
+    validos: lista.filter((a) => a.finalizado).length,
+  };
+}
+
+/**
+ * Grava aditivos lidos do SGP (painel ou planilha). O VTV vem do valor de
+ * TABELA do plano do contrato — refidelizar devolve o benefício da fidelidade,
+ * então o valor cheio gravado no contrato não serve de base. Sem plano
+ * casado, vale o valor do contrato. Decisão e ajuste manual não são tocados.
+ */
+export async function gravarAditivos(lista: AditivoSgp[]): Promise<number> {
+  const admin = criarClienteAdmin();
   const ids = [...new Set(lista.map((a) => a.sgpContratoId).filter(Boolean))] as string[];
-  const { data: contratos } = await admin
-    .from("contratos")
-    .select("id, sgp_contrato_id, valor_mensalidade, planos(valor_referencia)")
-    .in("sgp_contrato_id", ids.length ? ids : ["-"]);
-  const infoContrato = new Map(
-    (contratos ?? []).map((c) => {
+  const infoContrato = new Map<string, { id: string; mensal: number }>();
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data: contratos } = await admin
+      .from("contratos")
+      .select("id, sgp_contrato_id, valor_mensalidade, planos(valor_referencia)")
+      .in("sgp_contrato_id", ids.slice(i, i + 300));
+    for (const c of contratos ?? []) {
       const ref = Number((c.planos as unknown as { valor_referencia: number } | null)?.valor_referencia ?? 0);
       const doContrato = Number(c.valor_mensalidade ?? 0);
-      // O valor gravado no contrato é o que o cliente pagava ANTES de
-      // refidelizar — quem perde a fidelidade perde o desconto e passa a pagar
-      // cheio (400MB: R$ 129,90 em vez de R$ 99,90). Refidelizar devolve o
-      // benefício, então a base é o valor de TABELA do plano, que já é o valor
-      // com fidelidade. O valor do contrato só entra quando não há plano
-      // casado, e aí vale o que existir.
-      const mensal = ref > 0 ? ref : doContrato;
-      return [c.sgp_contrato_id as string, { id: c.id as string, mensal }];
-    })
-  );
+      infoContrato.set(c.sgp_contrato_id as string, { id: c.id as string, mensal: ref > 0 ? ref : doContrato });
+    }
+  }
 
+  const agora = new Date().toISOString();
   const linhas = lista.map((a) => {
     const info = a.sgpContratoId ? infoContrato.get(a.sgpContratoId) : undefined;
     return {
@@ -260,7 +272,7 @@ export async function sincronizarAditivos(mesIso: string): Promise<ResultadoSync
       assinatura_cliente: a.assinaturaCliente,
       assinatura_provedor: a.assinaturaProvedor,
       finalizado: a.finalizado,
-      sincronizado_em: new Date().toISOString(),
+      sincronizado_em: agora,
     };
   });
 
@@ -269,13 +281,8 @@ export async function sincronizarAditivos(mesIso: string): Promise<ResultadoSync
     const { error } = await admin
       .from("aditivos")
       .upsert(linhas.slice(i, i + 200), { onConflict: "sgp_aditivo_id" });
-    if (!error) gravados += linhas.slice(i, i + 200).length;
+    if (error) throw new Error(`gravação dos aditivos: ${error.message}`);
+    gravados += linhas.slice(i, i + 200).length;
   }
-
-  return {
-    ok: true,
-    lidos: lista.length,
-    gravados,
-    validos: lista.filter((a) => a.finalizado).length,
-  };
+  return gravados;
 }
