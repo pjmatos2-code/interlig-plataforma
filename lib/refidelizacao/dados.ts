@@ -19,9 +19,9 @@ import { primeiroDiaDoMes, ultimoDiaDoMes, hojeIso } from "@/lib/datas";
 
 export { META_REFIDELIZACAO, faixasRefidelizacao, faixaDe, proximaFaixa } from "./regras";
 export type { FaixaRefidelizacao } from "./regras";
-export { AGENTES_SETOR } from "./agentes";
+export { AGENTES_SETOR, AGENTES_EXPERIENCIA } from "./agentes";
 import { META_REFIDELIZACAO, faixaDe, faixasRefidelizacao, type FaixaRefidelizacao } from "./regras";
-import { AGENTES_SETOR } from "./agentes";
+import { AGENTES_SETOR, emExperiencia } from "./agentes";
 
 export type AditivoLinha = {
   id: string;
@@ -64,6 +64,8 @@ export type ResultadoAgente = {
   comissao: number;
   /** faixas em vigor na competência (a tela mostra a próxima) */
   faixas: readonly FaixaRefidelizacao[];
+  /** novata em experiência: sem meta, sem comissão, fora dos totais */
+  experiencia: boolean;
   linhas: AditivoLinha[];
 };
 
@@ -167,8 +169,9 @@ export async function refidelizacaoDoMes(
     .map(([agente, linhas]) => {
       const validas = linhas.filter((l) => l.conta);
       const vtv = validas.reduce((s, l) => s + l.valorMensal, 0);
-      const atingimentoPct = (validas.length / META_REFIDELIZACAO) * 100;
-      const f = faixaDe(validas.length, mes);
+      const experiencia = emExperiencia(agente);
+      const atingimentoPct = experiencia ? 0 : (validas.length / META_REFIDELIZACAO) * 100;
+      const f = experiencia ? null : faixaDe(validas.length, mes);
       return {
         agente,
         nome: nomeDe.get(agente) ?? null,
@@ -178,23 +181,26 @@ export async function refidelizacaoDoMes(
         reprovados: linhas.filter((l) => l.decisao === "reprovado").length,
         vtv,
         atingimentoPct,
-        faixa: f?.nome ?? "abaixo da mínima",
+        faixa: experiencia ? "em experiência" : (f?.nome ?? "abaixo da mínima"),
         percentual: f?.pct ?? 0,
         comissao: ((f?.pct ?? 0) / 100) * vtv,
-        faixas: faixasRefidelizacao(mes),
+        faixas: experiencia ? [] : faixasRefidelizacao(mes),
+        experiencia,
         linhas,
       };
     })
     .sort((a, b) => b.validos - a.validos);
 
+  // em experiência não soma nos totais do setor (nem na Gerência)
+  const doSetor = agentes.filter((a) => !a.experiencia);
   return {
     competencia: mes,
     agentes,
     totais: {
-      validos: agentes.reduce((s, a) => s + a.validos, 0),
-      pendentes: agentes.reduce((s, a) => s + a.pendentes, 0),
-      vtv: agentes.reduce((s, a) => s + a.vtv, 0),
-      comissao: agentes.reduce((s, a) => s + a.comissao, 0),
+      validos: doSetor.reduce((s, a) => s + a.validos, 0),
+      pendentes: doSetor.reduce((s, a) => s + a.pendentes, 0),
+      vtv: doSetor.reduce((s, a) => s + a.vtv, 0),
+      comissao: doSetor.reduce((s, a) => s + a.comissao, 0),
     },
   };
 }

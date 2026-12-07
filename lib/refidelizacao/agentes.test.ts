@@ -40,3 +40,12 @@ describe("vende no comercial e também refideliza", () => {
     expect(vendeERefideliza(undefined)).toBe(false);
   });
 });
+
+import { emExperiencia, AGENTES_EXPERIENCIA } from "./agentes";
+describe("agentes em experiência", () => {
+  it("Danthellen em experiência, fora do setor comissionado", () => {
+    expect(emExperiencia("Danthellen.Magalhaes")).toBe(true);
+    expect(emExperiencia("talia.marques")).toBe(false);
+    expect(AGENTES_SETOR).not.toContain(AGENTES_EXPERIENCIA[0]);
+  });
+});

@@ -1,7 +1,7 @@
 import { exigirPerfil } from "@/lib/auth";
 import { hojeIso, primeiroDiaDoMes } from "@/lib/datas";
 import { CabecalhoPagina } from "@/components/layout/cabecalho-pagina";
-import { refidelizacaoDoMes } from "@/lib/refidelizacao/dados";
+import { refidelizacaoDoMes, AGENTES_SETOR, AGENTES_EXPERIENCIA } from "@/lib/refidelizacao/dados";
 import { lerConfigSgp } from "@/lib/integracoes/config";
 import { PainelRefidelizacao } from "./painel";
 
@@ -16,7 +16,7 @@ export default async function RefidelizacaoPage({
   const mes = /^\d{4}-\d{2}$/.test(searchParams.mes ?? "")
     ? `${searchParams.mes}-01`
     : primeiroDiaDoMes(hojeIso());
-  const [dados, cfg] = await Promise.all([refidelizacaoDoMes(mes), lerConfigSgp()]);
+  const [dados, cfg] = await Promise.all([refidelizacaoDoMes(mes, [...AGENTES_SETOR, ...AGENTES_EXPERIENCIA]), lerConfigSgp()]);
   const baseSgp = cfg.base_url
     ? `${cfg.base_url.replace(/\/+$/, "").replace(/\/admin$/, "")}/admin`
     : null;

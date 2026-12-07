@@ -385,7 +385,7 @@ export function PainelRefidelizacao({
     ];
   }, [todas]);
 
-  const metaSetor = META_REFIDELIZACAO * Math.max(1, dados.agentes.length);
+  const metaSetor = META_REFIDELIZACAO * Math.max(1, dados.agentes.filter((a) => !a.experiencia).length);
   const pctSetor = (dados.totais.validos / metaSetor) * 100;
   const reprovados = todas.filter((l) => l.decisao === "reprovado").length;
 
@@ -635,7 +635,9 @@ export function PainelRefidelizacao({
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{a.nome ?? a.agente}</p>
                   <p className="text-xs text-muted-foreground tabular-nums">
-                    {a.validos} planos · {formatarPercentual(a.atingimentoPct / 100, 0)} da meta
+                    {a.experiencia
+                      ? `${a.validos} planos · em experiência`
+                      : `${a.validos} planos · ${formatarPercentual(a.atingimentoPct / 100, 0)} da meta`}
                   </p>
                 </div>
               </div>
@@ -643,12 +645,20 @@ export function PainelRefidelizacao({
                 <span className="text-muted-foreground">VTV <strong className="tabular-nums text-foreground">{formatarMoeda(a.vtv)}</strong></span>
                 <span className="text-muted-foreground">Pendências <strong className="tabular-nums text-foreground">{a.pendentes}</strong></span>
               </div>
-              <div className="mt-2">
-                <Barra pct={a.atingimentoPct} cor={a.atingimentoPct >= 100 ? "#059669" : a.atingimentoPct >= 80 ? "#2563eb" : "#d97706"} />
-              </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                Faixa {a.faixa} · {a.percentual}% · comissão {formatarMoeda(a.comissao)}
-              </p>
+              {a.experiencia ? (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  Período de experiência · sem meta e sem comissão · fora dos totais do setor
+                </p>
+              ) : (
+                <>
+                  <div className="mt-2">
+                    <Barra pct={a.atingimentoPct} cor={a.atingimentoPct >= 100 ? "#059669" : a.atingimentoPct >= 80 ? "#2563eb" : "#d97706"} />
+                  </div>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Faixa {a.faixa} · {a.percentual}% · comissão {formatarMoeda(a.comissao)}
+                  </p>
+                </>
+              )}
             </button>
           ))}
         </div>
@@ -749,7 +759,8 @@ export function PainelRefidelizacao({
               <CardTitle className="text-base">Resumo de comissão por atendente</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {[...dados.agentes]
+              {dados.agentes
+                .filter((a) => !a.experiencia)
                 .sort((a, b) => b.comissao - a.comissao)
                 .map((a, i) => (
                   <div key={a.agente}>

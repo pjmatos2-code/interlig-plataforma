@@ -309,7 +309,9 @@ export function MinhaRefidelizacao({
             />
           </div>
           <p className="mt-1 text-[11px] text-muted-foreground">
-            Faixa {dados.faixa} · {dados.percentual}% · meta {META_REFIDELIZACAO} planos
+            {dados.experiencia
+              ? "Período de experiência · sem meta e sem comissão neste mês"
+              : `Faixa ${dados.faixa} · ${dados.percentual}% · meta ${META_REFIDELIZACAO} planos`}
           </p>
         </CardContent>
       </Card>
@@ -347,7 +349,12 @@ export function MinhaRefidelizacao({
         </div>
       </div>
 
-      {proxima ? (
+      {dados.experiencia ? (
+        <div className="rounded-xl border bg-muted/40 px-4 py-3 text-sm">
+          Você está no período de experiência: seus aditivos aparecem aqui para acompanhar, mas ainda não há meta nem
+          comissão.
+        </div>
+      ) : proxima ? (
         <div className="rounded-xl border border-farol-amarelo/50 bg-farol-amarelo/10 px-4 py-3 text-sm">
           🎯 Faltam <strong>{proxima.planos - dados.validos} plano(s)</strong> para a faixa{" "}
           <strong>{proxima.nome}</strong> ({proxima.pct}%) — sua comissão passaria a cerca de{" "}

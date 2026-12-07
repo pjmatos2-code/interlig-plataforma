@@ -12,6 +12,18 @@
  */
 export const AGENTES_SETOR = ["talia.marques", "myllena.araujo"];
 
+/**
+ * Agentes em período de experiência (decisão do Paulo, 07/12/2026): aparecem
+ * no painel para acompanhar o resultado, mas SEM meta e SEM comissão, e não
+ * entram nos totais do setor nem na meta/realizado da Gerência. Quando a
+ * agente passar a comissionar, sai daqui e entra em AGENTES_SETOR.
+ */
+export const AGENTES_EXPERIENCIA = ["danthellen.magalhaes"];
+
+export function emExperiencia(login: string | null | undefined): boolean {
+  return !!login && AGENTES_EXPERIENCIA.includes(login.trim().toLowerCase());
+}
+
 /** O login do SGP é de alguém que refideliza? */
 export function refidelizaPeloLogin(login: string | null | undefined): boolean {
   return !!login && AGENTES_SETOR.includes(login.trim().toLowerCase());
