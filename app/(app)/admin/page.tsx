@@ -54,7 +54,6 @@ export default async function AdminPage() {
       .from("planos")
       .select("id, nome, valor_referencia, venda_externa")
       .eq("ativo", true)
-      .gt("valor_referencia", 0)
       .order("nome"),
   ]);
 
@@ -220,7 +219,9 @@ export default async function AdminPage() {
         </CardHeader>
         <CardContent>
           <GestaoPlanosExterna
-            planos={(planosExterna ?? []).map((p) => ({
+            planos={(planosExterna ?? [])
+              .filter((p) => Number(p.valor_referencia ?? 0) > 0)
+              .map((p) => ({
               id: p.id,
               nome: p.nome,
               valor_referencia: Number(p.valor_referencia ?? 0),

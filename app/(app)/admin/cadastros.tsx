@@ -560,7 +560,14 @@ function LinhaPreco({ plano }: { plano: { id: string; nome: string; valor_refere
   const [estado, acao] = useFormState(salvarPrecoPlano, inicial);
   return (
     <li className="flex items-center gap-3 px-3 py-2 text-sm">
-      <span className="min-w-0 flex-1 truncate">{plano.nome}</span>
+      <span className="min-w-0 flex-1 truncate">
+        {plano.nome}
+        {plano.valor_referencia <= 0 && (
+          <span className="ml-2 rounded-full bg-farol-amarelo/15 px-2 py-0.5 text-[11px] font-medium text-farol-amarelo">
+            sem preço
+          </span>
+        )}
+      </span>
       <form action={acao} className="flex items-center gap-2">
         <input type="hidden" name="plano_id" value={plano.id} />
         <span className="text-xs text-muted-foreground">R$</span>
@@ -584,9 +591,21 @@ export function GestaoPrecosPlanos({
 }) {
   const [busca, setBusca] = useState("");
   const filtro = busca.trim().toLowerCase();
-  const visiveis = filtro ? planos.filter((p) => p.nome.toLowerCase().includes(filtro)) : planos;
+  // planos sem preço primeiro: plano novo do SGP entra zerado e a venda
+  // fica com R$ 0,00 até o gestor preencher o valor aqui
+  const ordenados = [...planos].sort(
+    (a, b) => Number(a.valor_referencia > 0) - Number(b.valor_referencia > 0),
+  );
+  const visiveis = filtro ? ordenados.filter((p) => p.nome.toLowerCase().includes(filtro)) : ordenados;
+  const semPreco = planos.filter((p) => p.valor_referencia <= 0).length;
   return (
     <div className="space-y-3">
+      {semPreco > 0 && (
+        <p className="text-sm text-farol-amarelo">
+          {semPreco} {semPreco === 1 ? "plano ativo está" : "planos ativos estão"} sem preço — venda
+          nesses planos pode aparecer com R$ 0,00 até o valor ser preenchido.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <Input
           placeholder="Buscar plano pelo nome…"
