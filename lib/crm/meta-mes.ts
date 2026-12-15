@@ -32,11 +32,16 @@ export async function metaDoMes(
   const escopo: MetaMes["escopo"] = usuario.vendedor_id ? "agente" : alvo ? "vendedora" : "time";
 
   let ids: string[] | null = alvo ? [alvo] : null;
+  // meta do time = só as metas das agentes (15/12/2026): a meta da
+  // coordenação (Marcelo, Aline, Railson) é cobrada sobre as vendas das
+  // agentes e somada contaria a mesma venda duas vezes
+  let idsMeta: string[] | null = ids;
   if (!ids) {
-    let consulta = supabase.from("vendedores").select("id").eq("ativo", true);
+    let consulta = supabase.from("vendedores").select("id, eh_coordenador").eq("ativo", true);
     if (filtro.popId) consulta = consulta.eq("pop_id", filtro.popId);
     const { data } = await consulta;
     ids = (data ?? []).map((v) => v.id as string);
+    idsMeta = (data ?? []).filter((v) => !v.eh_coordenador).map((v) => v.id as string);
   }
   if (ids.length === 0) return { escopo, vendas: 0, meta: null, mes };
 
@@ -55,7 +60,7 @@ export async function metaDoMes(
       .select("quantidade_vendas")
       .eq("escopo", "vendedora")
       .eq("mes_ano", mes)
-      .in("referencia_id", ids),
+      .in("referencia_id", idsMeta ?? ids),
   ]);
 
   const vendas = vendasDoPeriodo((contratos ?? []) as unknown as ContratoIndicador[], mes, hoje).length;
