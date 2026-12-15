@@ -17,7 +17,7 @@ export const PRAZO_DESFECHO_HORAS = 48;
  * 15/12/2026: os abertos antes disso saem no mutirão, sem aviso).
  * Ajustar para o momento da publicação.
  */
-export const PRAZO_DESFECHO_VIGENCIA = "2026-12-16T00:00:00-03:00";
+export const PRAZO_DESFECHO_VIGENCIA = "2026-12-15T08:42:00-03:00";
 
 const FUSO_MS = 3 * 3_600_000; // Santarém, sem horário de verão
 const DIA_MS = 86_400_000;
