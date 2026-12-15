@@ -1100,3 +1100,55 @@ export async function atualizarDoSzAgora(): Promise<
 
   return { ok: true, criados, enriquecidos, detalhe };
 }
+
+// ---------------------------------------------------------------------------
+// Prazo de desfecho (15/12/2026): "Em negociação" é a única prorrogação das
+// 48 horas úteis. A agente escolhe a data do retorno; vencida, só fechar.
+// ---------------------------------------------------------------------------
+export async function marcarEmNegociacao(ticketId: string, dia: string, observacao: string): Promise<EstadoAcao> {
+  const usuario = await exigirUsuario();
+  const { fimDoDiaLocal } = await import("@/lib/crm/prazo-desfecho");
+  const { hojeIso } = await import("@/lib/datas");
+  const obs = observacao.replace(/\s+/g, " ").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return { erro: "Escolha a data do próximo contato." };
+  if (dia < hojeIso()) return { erro: "A data do próximo contato não pode ser no passado." };
+  if (obs.length < 10) return { erro: "Conte em poucas palavras o que falta para fechar (mínimo 10 caracteres)." };
+
+  const supabase = criarClienteServidor();
+  const { data: t } = await supabase
+    .from("tickets")
+    .select("fechado_em, negociacao_em")
+    .eq("id", ticketId)
+    .maybeSingle();
+  if (!t) return { erro: "Ticket não encontrado." };
+  if (t.fechado_em) return { erro: "Este ticket já foi fechado." };
+  if (t.negociacao_em) return { erro: "Este ticket já foi prorrogado uma vez. Agora é preciso dar o desfecho." };
+
+  const { error } = await supabase
+    .from("tickets")
+    .update({
+      negociacao_ate: fimDoDiaLocal(dia),
+      negociacao_obs: obs,
+      negociacao_em: new Date().toISOString(),
+      followup_em: `${dia}T12:00:00`,
+    })
+    .eq("id", ticketId);
+  if (error) return { erro: `O banco recusou: ${error.message}` };
+  await supabase.from("ticket_eventos").insert({
+    ticket_id: ticketId,
+    tipo: "nota",
+    dados: { texto: `⏳ Em negociação até ${dia.slice(8, 10)}/${dia.slice(5, 7)}: ${obs}` },
+    usuario_id: usuario.id,
+  });
+  revalidatePath(`/crm/${ticketId}`);
+  revalidar();
+  return { ok: true };
+}
+
+/** tickets da agente com o prazo de desfecho vencido (aviso obrigatório) */
+export async function pendenciasDesfecho() {
+  const usuario = await exigirUsuario();
+  if (!ehAgenteCrm(usuario.perfil)) return [];
+  const { ticketsPedindoDesfecho } = await import("@/lib/crm/prazo-dados");
+  return ticketsPedindoDesfecho(usuario.vendedor_id);
+}

@@ -650,6 +650,7 @@ export default async function TicketPage({ params }: { params: { id: string } })
                 )}
               </div>
             ) : (
+              <div id="desfecho" className="scroll-mt-24">
               <FormularioFechamento
                 ticketId={t.id}
                 telefone={t.telefone}
@@ -661,6 +662,7 @@ export default async function TicketPage({ params }: { params: { id: string } })
                 adiantamentoRecebido={Boolean(t.adiantamento_recebido_em)}
                 modoCredito={modoCredito}
               />
+              </div>
             )}
           </Cartao>
 

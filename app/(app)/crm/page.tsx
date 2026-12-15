@@ -10,6 +10,7 @@ import {
   Search,
   SlidersHorizontal,
   Target,
+  Trophy,
   Users,
   XCircle,
   type LucideIcon,
@@ -18,6 +19,8 @@ import { exigirUsuario } from "@/lib/auth";
 import { resolverPeriodo } from "@/lib/datas";
 import { carregarCrm, type CartaoTicket, type FiltrosCrm } from "@/lib/crm/dados";
 import { metaDoMes } from "@/lib/crm/meta-mes";
+import { conversaoDoDia, type ConversaoDoDia } from "@/lib/crm/conversao-dados";
+import { mensagemRanking, RANKING_MINIMO_DESFECHOS } from "@/lib/crm/conversao-dia";
 import { executarRotinasCrm } from "@/lib/crm/rotinas";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
@@ -187,6 +190,128 @@ function Cartao({
   );
 }
 
+
+const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
+
+/**
+ * Faixa "Meu dia" (15/12/2026): números de hoje da agente pela conversão REAL
+ * (só leads de conversa) e a posição dela no ranking do dia. Ela não vê os
+ * números das colegas.
+ */
+function MeuDia({ conv, vendedorId }: { conv: ConversaoDoDia; vendedorId: string }) {
+  const eu = conv.linhas.find((l) => l.vendedorId === vendedorId);
+  const d = eu?.dia ?? { recebidos: 0, atendidos: 0, convertidos: 0, perdidos: 0, taxa: null };
+  const rk = mensagemRanking(conv.linhas, vendedorId);
+  const primeiro = eu?.posicao === 1;
+  const itens: { rotulo: string; valor: string; cor?: string }[] = [
+    { rotulo: "Recebidos", valor: String(d.recebidos) },
+    { rotulo: "Atendidos", valor: String(d.atendidos) },
+    { rotulo: "Convertidos", valor: String(d.convertidos), cor: "text-[#34D399]" },
+    { rotulo: "Perdidos", valor: String(d.perdidos), cor: "text-[#F87171]" },
+    { rotulo: "Conversão hoje", valor: pct(d.taxa) },
+    { rotulo: "Conversão no mês", valor: pct(eu?.mes.taxa ?? null) },
+  ];
+  return (
+    <section aria-label="Meu dia" className="grid gap-3 rounded-xl border border-[#263C60] bg-[#112448] p-3 lg:grid-cols-[1fr_auto]">
+      <div>
+        <p className="px-1 text-xs font-semibold text-[#94A3B8]">
+          Meu dia · {ddmm(conv.dia)}
+          {eu && eu.vendasSemLead > 0 && (
+            <span className="font-normal"> · +{eu.vendasSemLead} {eu.vendasSemLead === 1 ? "venda" : "vendas"} sem lead (não contam na conversão)</span>
+          )}
+        </p>
+        <dl className="mt-1.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {itens.map((i) => (
+            <div key={i.rotulo} className="rounded-lg bg-[#07152F] px-2.5 py-2">
+              <dt className="text-[11px] leading-tight text-[#94A3B8]">{i.rotulo}</dt>
+              <dd className={cn("text-xl font-bold tabular-nums leading-tight text-[#FFFFFF]", i.cor)}>{i.valor}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <div
+        className={cn(
+          "flex items-center gap-3 rounded-lg px-4 py-3 lg:w-80",
+          primeiro ? "bg-[#FBBF24] text-[#1C1917]" : "bg-[#0052FF] text-[#FFFFFF]"
+        )}
+      >
+        <Trophy className="h-8 w-8 shrink-0" aria-hidden />
+        <div className="min-w-0">
+          <p className="text-sm font-bold leading-snug">{rk.titulo}</p>
+          {rk.detalhe && <p className="mt-0.5 text-xs opacity-90">{rk.detalhe}</p>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** visão da gestão: a mesma conta por vendedora, com o ranking completo */
+function DiaDaEquipe({ conv, destaque }: { conv: ConversaoDoDia; destaque: string | null }) {
+  const linhas = conv.linhas.filter((l) => l.dia.recebidos + l.dia.atendidos + l.dia.convertidos + l.dia.perdidos + l.vendasSemLead + l.mes.convertidos > 0);
+  const soma = (f: (l: (typeof linhas)[number]) => number) => linhas.reduce((a, l) => a + f(l), 0);
+  const tc = soma((l) => l.dia.convertidos);
+  const tp = soma((l) => l.dia.perdidos);
+  const mc = soma((l) => l.mes.convertidos);
+  const mp = soma((l) => l.mes.perdidos);
+  const th = "px-2 py-1.5 text-right font-semibold";
+  const td = "px-2 py-1.5 text-right tabular-nums";
+  return (
+    <details className="group rounded-xl border border-[#263C60] bg-[#112448]" open>
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        <Trophy className="h-4 w-4 text-[#FBBF24]" aria-hidden />
+        Dia da equipe · {ddmm(conv.dia)}
+        <span className="font-normal text-[#94A3B8]">
+          · conversão real hoje {pct(tc + tp ? tc / (tc + tp) : null)} · no mês {pct(mc + mp ? mc / (mc + mp) : null)}
+        </span>
+        <span className="ml-auto text-xs font-normal text-[#94A3B8] group-open:hidden">mostrar</span>
+      </summary>
+      <div className="overflow-x-auto px-3 pb-3">
+        <table className="w-full min-w-[720px] text-sm">
+          <thead className="text-xs text-[#94A3B8]">
+            <tr className="border-b border-[#263C60]">
+              <th className="px-2 py-1.5 text-left font-semibold">Ranking do dia</th>
+              <th className={th}>Recebidos</th>
+              <th className={th}>Atendidos</th>
+              <th className={th}>Convertidos</th>
+              <th className={th}>Perdidos</th>
+              <th className={th}>Conversão do dia</th>
+              <th className={th}>Conversão do mês</th>
+              <th className={th} title="Vendas lançadas no SGP ou à mão, sem lead de conversa: não entram na conversão">Vendas sem lead</th>
+            </tr>
+          </thead>
+          <tbody>
+            {linhas.map((l) => (
+              <tr key={l.vendedorId} className={cn("border-b border-[#1A3260]", destaque === l.vendedorId && "bg-[#1A3260]")}>
+                <td className="px-2 py-1.5">
+                  <span className={cn("mr-2 inline-block w-7 text-xs font-bold", l.posicao === 1 ? "text-[#FBBF24]" : "text-[#94A3B8]")}>
+                    {l.posicao ? `${l.posicao}º` : "—"}
+                  </span>
+                  {l.nome}
+                </td>
+                <td className={td}>{l.dia.recebidos}</td>
+                <td className={td}>{l.dia.atendidos}</td>
+                <td className={cn(td, "text-[#34D399]")}>{l.dia.convertidos}</td>
+                <td className={cn(td, "text-[#F87171]")}>{l.dia.perdidos}</td>
+                <td className={cn(td, "font-bold")}>{pct(l.dia.taxa)}</td>
+                <td className={td}>{pct(l.mes.taxa)}</td>
+                <td className={cn(td, "text-[#94A3B8]")}>{l.vendasSemLead || "—"}</td>
+              </tr>
+            ))}
+            {linhas.length === 0 && (
+              <tr>
+                <td colSpan={8} className="px-2 py-4 text-center text-[#94A3B8]">Nenhum movimento hoje ainda.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+        <p className="mt-2 text-[11px] text-[#94A3B8]">
+          Conversão real: só leads que chegaram por conversa. Entra no ranking quem tem pelo menos {RANKING_MINIMO_DESFECHOS} desfechos no dia.
+        </p>
+      </div>
+    </details>
+  );
+}
+
 export default async function CrmPage({
   searchParams,
 }: {
@@ -218,7 +343,7 @@ export default async function CrmPage({
   const ehVend = ehAgenteCrm(usuario.perfil);
 
   const supabase = criarClienteServidor();
-  const [d, meta, { data: pops }, { data: vendedoras }, linkTemplate, { data: motivosExport }, { data: cfgSz }] =
+  const [d, meta, { data: pops }, { data: vendedoras }, linkTemplate, { data: motivosExport }, { data: cfgSz }, conv] =
     await Promise.all([
       carregarCrm(periodo, usuario, filtros),
       metaDoMes(usuario, { vendedorId: filtros.vendedorId, popId: filtros.popId }),
@@ -229,6 +354,8 @@ export default async function CrmPage({
       supabase.from("motivos_nao_conversao").select("id, nome").order("ordem"),
       // contato com o cliente só pelo SZ Chat (14/10/2026)
       criarClienteAdmin().from("integracoes_config").select("config").eq("sistema", "szchat").maybeSingle(),
+      // conversão real e ranking do dia (15/12/2026)
+      conversaoDoDia().catch(() => null),
     ]);
   const linkSz = String((cfgSz?.config as Record<string, unknown> | null)?.base_url ?? "https://interlig.sz.chat").replace(/\/+$/, "");
   const horasSla = d.agente.horasSemContato;
@@ -425,6 +552,10 @@ export default async function CrmPage({
             );
           })}
         </div>
+
+        {/* conversão real e ranking do dia (15/12/2026) */}
+        {conv && ehVend && usuario.vendedor_id && <MeuDia conv={conv} vendedorId={usuario.vendedor_id} />}
+        {conv && !ehVend && <DiaDaEquipe conv={conv} destaque={filtros.vendedorId ?? null} />}
 
         {/* barra de filtros */}
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#263C60] bg-[#112448] p-2">

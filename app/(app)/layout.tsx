@@ -10,6 +10,9 @@ import { PopupAvisos } from "@/components/avisos/popup-avisos";
 import { vendedorDoMeuDia } from "@/lib/meu-dia/dados";
 import { MEU_DIA_ATIVO } from "@/lib/meu-dia/regras";
 import { AbrirMeuDia } from "@/components/meu-dia/abrir-meu-dia";
+import { AvisoDesfecho } from "@/components/crm/aviso-desfecho";
+import { ticketsPedindoDesfecho } from "@/lib/crm/prazo-dados";
+import { ehAgenteCrm } from "@/lib/tipos";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +64,10 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
       {children}
       <PopupAvisos iniciais={await avisosPendentes(usuario.id).catch(() => [])} />
       {noMeuDia && <AbrirMeuDia />}
+      {/* prazo de desfecho de 48 horas úteis (15/12/2026) */}
+      {ehAgenteCrm(usuario.perfil) && (
+        <AvisoDesfecho iniciais={await ticketsPedindoDesfecho(usuario.vendedor_id).catch(() => [])} />
+      )}
     </AppShell>
   );
 }
