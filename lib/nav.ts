@@ -27,6 +27,7 @@ export const ITENS_NAV: ItemNav[] = [
     : []),
   { href: "/meu-painel",    rotulo: "Meu painel",  icone: "LayoutDashboard", perfis: ["vendedora", "vendedora_externa", "agente_corporativo", "agente_atendimento", "supervisor"] },
   { href: "/dashboard",     rotulo: "Dashboard",   icone: "LayoutDashboard", perfis: ["gestor", "supervisor", "direcao"] },
+  { href: "/crescimento",   rotulo: "Crescimento", icone: "LineChart",       perfis: ["gestor", "supervisor", "direcao"] },
   { href: "/relatorios",    rotulo: "Relatório da diretoria", icone: "FileText", perfis: ["gestor", "direcao"] },
   { href: "/grr/setores",   rotulo: "GRR, Gestão de Resultados", icone: "Gauge", perfis: ["gestor", "supervisor", "direcao", "gestor_tecnico"], ativoEm: "/grr", modulos: ["grr_comercial", "grr_tecnico"] },
   { href: "/vendedoras",    rotulo: "Resultado",   icone: "Users",           perfis: ["gestor", "supervisor", "direcao"] },

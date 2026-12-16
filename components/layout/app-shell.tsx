@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import {
   LayoutDashboard, Users, TrendingUp, ListChecks, MessagesSquare,
   Target, Settings, Trophy, Map, Menu, X, LogOut,
-  PanelLeftClose, PanelLeftOpen, Footprints, Receipt, RefreshCw, Wallet, ShieldAlert, History, Crown, Wrench, BadgeDollarSign, HeartHandshake, LifeBuoy, Megaphone, Sunrise, FileText, type LucideIcon, Gauge, KanbanSquare, Network,
+  PanelLeftClose, PanelLeftOpen, Footprints, Receipt, RefreshCw, Wallet, ShieldAlert, History, Crown, Wrench, BadgeDollarSign, HeartHandshake, LifeBuoy, Megaphone, Sunrise, FileText, type LucideIcon, Gauge, LineChart, KanbanSquare, Network,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { BotaoInstalarApp } from "@/components/pwa/botao-instalar";
 import { InterruptorTema } from "@/components/layout/interruptor-tema";
 
 const ICONES: Record<string, LucideIcon> = {
-  Gauge, KanbanSquare, Network, LayoutDashboard, Users, TrendingUp, ListChecks, MessagesSquare, Target, Settings, Trophy, Map, Footprints, Receipt, RefreshCw, Wallet, ShieldAlert, History, Crown, Wrench, BadgeDollarSign, HeartHandshake, LifeBuoy, Megaphone, Sunrise, FileText,
+  Gauge, LineChart, KanbanSquare, Network, LayoutDashboard, Users, TrendingUp, ListChecks, MessagesSquare, Target, Settings, Trophy, Map, Footprints, Receipt, RefreshCw, Wallet, ShieldAlert, History, Crown, Wrench, BadgeDollarSign, HeartHandshake, LifeBuoy, Megaphone, Sunrise, FileText,
 };
 
 const CHAVE_RECOLHIDO = "interlig-menu-recolhido";
