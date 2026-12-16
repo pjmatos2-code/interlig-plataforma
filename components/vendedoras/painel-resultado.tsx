@@ -29,6 +29,9 @@ const ORDEM_FAROL: Farol[] = ["verde", "amarelo", "vermelho", "sem"];
 
 const farolDe = (l: LinhaVendedora): Farol => l.farol ?? "sem";
 
+/** chave do grupo dos coordenadores (não é setor cadastrado) */
+const COORDENACAO = "coordenacao";
+
 /** unidade do "vendas" de cada setor: refidelização conta planos; retenção, retidos */
 function unidade(setor: SetorAgente, n: number) {
   if (setor === "atendimento") return n === 1 ? "plano" : "planos";
@@ -69,13 +72,16 @@ export function PainelResultado({
   }, [linhas]);
 
   const grupos = useMemo(() => {
-    const setores = [...new Set(linhas.map((l) => l.setor))].sort((a, b) => {
-      const ia = ORDEM_SETOR.indexOf(a);
-      const ib = ORDEM_SETOR.indexOf(b);
-      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
-    });
+    // coordenadores ficam num grupo próprio, no topo, fora dos setores (16/12/2026)
+    const grupoDe = (l: LinhaVendedora): string => (l.coordenacao ? COORDENACAO : l.setor);
+    const ordem = (g: string) => {
+      if (g === COORDENACAO) return -1;
+      const i = ORDEM_SETOR.indexOf(g as SetorAgente);
+      return i < 0 ? 99 : i;
+    };
+    const setores = [...new Set(linhas.map(grupoDe))].sort((a, b) => ordem(a) - ordem(b) || a.localeCompare(b));
     return setores.map((setor) => {
-      const todas = linhas.filter((l) => l.setor === setor);
+      const todas = linhas.filter((l) => grupoDe(l) === setor);
       // retenção soma o que mostra (retidos); os demais, o que é de cada um
       const vendas = todas.reduce((t, l) => t + (setor === "retencao" ? l.vendas : l.noTotal.vendas), 0);
       const receita = todas.reduce((t, l) => t + (setor === "retencao" ? l.receita : l.noTotal.receita), 0);
@@ -199,17 +205,26 @@ export function PainelResultado({
                       <ChevronDown
                         className={cn("h-4 w-4 text-interlig-ceu transition-transform", !aberto && "-rotate-90")}
                       />
-                      <span className="font-semibold text-sky-800">{ROTULO_SETOR[g.setor] ?? g.setor}</span>
+                      <span className="font-semibold text-sky-800">
+                        {g.setor === COORDENACAO ? "Coordenadores" : (ROTULO_SETOR[g.setor as SetorAgente] ?? g.setor)}
+                      </span>
                       <span className="rounded-md bg-interlig-ceu/15 px-1.5 text-xs font-semibold text-sky-800">
                         {g.total}
                       </span>
-                      <span className="ml-2 flex items-center gap-3 whitespace-nowrap text-sm font-semibold tabular-nums text-sky-800 sm:ml-auto">
-                        <span>
-                          {formatarNumero(g.vendas)} {unidade(g.setor, g.vendas)}
+                      {g.setor === COORDENACAO ? (
+                        // o resultado do coordenador é o da equipe, já somado nas agentes
+                        <span className="ml-2 whitespace-nowrap text-xs font-medium text-sky-800 sm:ml-auto">
+                          meta e resultado das equipes
                         </span>
-                        <span className="h-4 w-px bg-sky-300" aria-hidden />
-                        <span>{formatarMoeda(g.receita)}</span>
-                      </span>
+                      ) : (
+                        <span className="ml-2 flex items-center gap-3 whitespace-nowrap text-sm font-semibold tabular-nums text-sky-800 sm:ml-auto">
+                          <span>
+                            {formatarNumero(g.vendas)} {unidade(g.setor as SetorAgente, g.vendas)}
+                          </span>
+                          <span className="h-4 w-px bg-sky-300" aria-hidden />
+                          <span>{formatarMoeda(g.receita)}</span>
+                        </span>
+                      )}
                     </button>
                   </td>
                 </tr>
