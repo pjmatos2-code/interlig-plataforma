@@ -62,12 +62,25 @@ function Cartao({
   );
 }
 
-function celula(indicador: "itc" | "churn" | "adicao", v: number | null) {
-  const f = farol(indicador, v);
+function celula(indicador: "itc" | "churn" | "adicao", v: number | null, semMeta = false) {
+  const f = semMeta ? null : farol(indicador, v);
   return cn("px-2 py-1.5 text-right tabular-nums", f && TEXTO[f], f === "vermelho" && "font-semibold");
 }
 
-export function CrescimentoLiquido({ total, unidades, lidoEm }: { total: SerieLiquida; unidades: UnidadeLiquida[]; lidoEm: string | null }) {
+export function CrescimentoLiquido({
+  total,
+  unidades,
+  lidoEm,
+  parcialAte = null,
+}: {
+  total: SerieLiquida;
+  unidades: UnidadeLiquida[];
+  lidoEm: string | null;
+  /** mês escolhido ainda em andamento: "dd/mm" da última leitura (sem cor de meta) */
+  parcialAte?: string | null;
+}) {
+  const emAndamento = parcialAte !== null;
+  const cor = (indicador: "itc" | "churn" | "adicao", v: number | null) => (emAndamento ? null : farol(indicador, v));
   const ult = total.meses.at(-1);
   const ant = total.meses.at(-2);
   if (!ult) return null;
@@ -86,9 +99,9 @@ export function CrescimentoLiquido({ total, unidades, lidoEm }: { total: SerieLi
     <Card>
       <CardHeader className="pb-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <CardTitle className="text-sm">Crescimento líquido · {nomeMes(ult.mes)}/{ult.mes.slice(0, 4)}</CardTitle>
+          <CardTitle className="text-sm">Crescimento líquido · {nomeMes(ult.mes)}/{ult.mes.slice(0, 4)}{emAndamento ? " (parcial)" : ""}</CardTitle>
           <span className="text-[11px] text-muted-foreground">
-            último mês fechado · metas ISP4: ITC ≥ {pct(METAS_ISP4.itc, 0)}, churn ≤ {pct(METAS_ISP4.churn)}, adição ≥ +{pct(METAS_ISP4.adicao)} ao mês
+            {emAndamento ? `mês em andamento, parcial até ${parcialAte} · cores de meta só no mês fechado` : "mês fechado"} · metas ISP4: ITC ≥ {pct(METAS_ISP4.itc, 0)}, churn ≤ {pct(METAS_ISP4.churn)}, adição ≥ +{pct(METAS_ISP4.adicao)} ao mês
           </span>
         </div>
       </CardHeader>
@@ -97,21 +110,21 @@ export function CrescimentoLiquido({ total, unidades, lidoEm }: { total: SerieLi
           <Cartao
             titulo="Adição líquida"
             valor={`${sinal(ult.adicao)} clientes`}
-            tom={farol("adicao", ult.adicaoPct)}
+            tom={cor("adicao", ult.adicaoPct)}
             linhas={[`${pctSinal(ult.adicaoPct)} da base · meta +${pct(METAS_ISP4.adicao)}`, `entraram ${n0(ult.novos)} · saíram ${n0(ult.perda)}`]}
             delta={ant ? `${sinal(ant.adicao)} em ${nomeMes(ant.mes)}` : null}
           />
           <Cartao
             titulo="Churn mensal"
             valor={pct(ult.churn)}
-            tom={farol("churn", ult.churn)}
+            tom={cor("churn", ult.churn)}
             linhas={[`${n0(ult.perda)} clientes saíram da base ativa`, `meta ≤ ${pct(METAS_ISP4.churn)} · média ISP4 ${pct(MEDIA_ISP4.churn)}`]}
             delta={varPts(ult.churn, ant?.churn ?? null)}
           />
           <Cartao
             titulo="ITC · tração comercial"
             valor={pct(ult.itc)}
-            tom={farol("itc", ult.itc)}
+            tom={cor("itc", ult.itc)}
             linhas={[`${n0(ult.novos)} novos sobre ${n0(ult.ativosInicio)} ativos`, `meta ≥ ${pct(METAS_ISP4.itc, 0)} · média ISP4 ${pct(MEDIA_ISP4.itc)}`]}
             delta={varPts(ult.itc, ant?.itc ?? null)}
           />
@@ -140,12 +153,12 @@ export function CrescimentoLiquido({ total, unidades, lidoEm }: { total: SerieLi
                         <td className="px-2 py-1.5 text-right tabular-nums">{n0(m.ativosFim)}</td>
                         <td className="px-2 py-1.5 text-right tabular-nums">{n0(m.novos)}</td>
                         <td className="px-2 py-1.5 text-right tabular-nums">{n0(m.perda)}</td>
-                        <td className={celula("adicao", m.adicaoPct)}>
+                        <td className={celula("adicao", m.adicaoPct, emAndamento)}>
                           {sinal(m.adicao)}
                           <span className="block text-[11px] font-normal">{pctSinal(m.adicaoPct)}</span>
                         </td>
-                        <td className={celula("itc", m.itc)}>{pct(m.itc)}</td>
-                        <td className={celula("churn", m.churn)}>{pct(m.churn)}</td>
+                        <td className={celula("itc", m.itc, emAndamento)}>{pct(m.itc)}</td>
+                        <td className={celula("churn", m.churn, emAndamento)}>{pct(m.churn)}</td>
                       </tr>
                     )
                 )}

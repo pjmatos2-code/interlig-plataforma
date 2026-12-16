@@ -244,7 +244,7 @@ function Indicador({ config, base, grande }: { config: (typeof INDICADORES)[numb
             </p>
           )}
           {config.chave === "cancelamentos" && base.emStatusCancelado !== null && (
-            <p className={cn("tabular-nums text-muted-foreground", pequeno)}>Total em status cancelado hoje: {n0(base.emStatusCancelado)}</p>
+            <p className={cn("tabular-nums text-muted-foreground", pequeno)}>Total em status cancelado{ultimo ? ` em ${nomeMes(ultimo.mes)}` : ""}: {n0(base.emStatusCancelado)}</p>
           )}
         </>
       )}
@@ -325,7 +325,7 @@ function Apresentacao({ unidades, indice, mudar, fechar }: { unidades: UnidadeBa
   );
 }
 
-export function BaseUnidades({ unidades }: { unidades: UnidadeBase[] }) {
+export function BaseUnidades({ unidades, parcialAte = null }: { unidades: UnidadeBase[]; parcialAte?: string | null }) {
   const [apresentando, setApresentando] = useState<number | null>(null);
   const fechar = useCallback(() => setApresentando(null), []);
   const pontos = unidades[0]?.base.indicadores.ativos.pontos ?? [];
@@ -336,7 +336,8 @@ export function BaseUnidades({ unidades }: { unidades: UnidadeBase[] }) {
         <CardTitle>Base das unidades, últimos 6 meses</CardTitle>
         <p className="text-xs text-muted-foreground">
           Fonte: SGP (Relatórios &gt; Contratos &gt; Crescimento) · residencial + corporativo
-          {pontos.length > 1 ? ` · meses encerrados: ${nomeMes(pontos[0].mes)} a ${nomeMes(pontos[pontos.length - 1].mes)} de ${pontos[pontos.length - 1].mes.slice(0, 4)}` : ""}
+          {pontos.length > 1 ? ` · ${nomeMes(pontos[0].mes)} a ${nomeMes(pontos[pontos.length - 1].mes)} de ${pontos[pontos.length - 1].mes.slice(0, 4)}` : ""}
+          {parcialAte && pontos.length > 0 ? ` (${nomeMes(pontos[pontos.length - 1].mes)} parcial, até ${parcialAte})` : ""}
         </p>
       </CardHeader>
       <CardContent className={cn("grid gap-4", unidades.length > 1 && "lg:grid-cols-3")}>
