@@ -7,6 +7,7 @@ const SETORES: SetorAgente[] = [
   "comercial_interno",
   "comercial_externo",
   "atendimento",
+  "retencao",
   "corporativo",
 ];
 
@@ -14,7 +15,7 @@ const SETORES: SetorAgente[] = [
  * Filtro por setor do painel. Sem seleção, o painel mostra todos — inclusive a
  * refidelização, cujo "resultado" são planos refidelizados e não vendas.
  */
-export function FiltroSetor({ atual }: { atual: string | null }) {
+export function FiltroSetor({ atual, className = "mb-5 h-10" }: { atual: string | null; className?: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -30,7 +31,7 @@ export function FiltroSetor({ atual }: { atual: string | null }) {
     <select
       value={atual ?? ""}
       onChange={(e) => trocar(e.target.value)}
-      className="mb-5 h-10 rounded-md border border-input bg-background px-3 text-sm"
+      className={`${className} rounded-md border border-input bg-background px-3 text-sm`}
       aria-label="Filtrar por setor"
     >
       <option value="">Todos os setores</option>

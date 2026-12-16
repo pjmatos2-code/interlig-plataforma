@@ -17,11 +17,14 @@ export function FiltrosDashboard({
   mostrarPop,
   de,
   ate,
+  className = "mb-5",
 }: {
   pops: { id: string; nome: string }[];
   mostrarPop: boolean;
   de: string;
   ate: string;
+  /** espaçamento externo (padrão: mb-5) */
+  className?: string;
 }) {
   const router = useRouter();
   const caminho = usePathname();
@@ -60,7 +63,8 @@ export function FiltrosDashboard({
   return (
     <div
       className={cn(
-        "mb-5 flex flex-wrap items-center gap-2",
+        "flex flex-wrap items-center gap-2",
+        className,
         pendente && "pointer-events-none opacity-60"
       )}
     >

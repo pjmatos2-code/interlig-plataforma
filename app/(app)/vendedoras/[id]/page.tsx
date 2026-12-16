@@ -37,7 +37,7 @@ export default async function VendedoraDetalhePage({
     <>
       <div className="mb-1 text-sm">
         <Link href="/vendedoras" className="text-muted-foreground hover:text-foreground">
-          ← Painel por vendedora
+          ← Resultado
         </Link>
       </div>
       <CabecalhoPagina

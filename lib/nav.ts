@@ -29,7 +29,7 @@ export const ITENS_NAV: ItemNav[] = [
   { href: "/dashboard",     rotulo: "Dashboard",   icone: "LayoutDashboard", perfis: ["gestor", "supervisor", "direcao"] },
   { href: "/relatorios",    rotulo: "Relatório da diretoria", icone: "FileText", perfis: ["gestor", "direcao"] },
   { href: "/grr/setores",   rotulo: "GRR, Gestão de Resultados", icone: "Gauge", perfis: ["gestor", "supervisor", "direcao", "gestor_tecnico"], ativoEm: "/grr", modulos: ["grr_comercial", "grr_tecnico"] },
-  { href: "/vendedoras",    rotulo: "Vendedoras",  icone: "Users",           perfis: ["gestor", "supervisor", "direcao"] },
+  { href: "/vendedoras",    rotulo: "Resultado",   icone: "Users",           perfis: ["gestor", "supervisor", "direcao"] },
   { href: "/minhas-vendas", rotulo: "Minhas vendas", icone: "TrendingUp",    perfis: ["gestor", "vendedora", "vendedora_externa", "agente_corporativo"] },
   { href: "/minha-comissao", rotulo: "Minha comissão", icone: "Wallet",       perfis: ["vendedora", "vendedora_externa", "agente_corporativo", "agente_atendimento"] },
   { href: "/ranking",       rotulo: "Ranking",     icone: "Trophy",          perfis: ["gestor", "supervisor", "vendedora", "vendedora_externa", "direcao"] },

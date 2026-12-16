@@ -14,11 +14,14 @@ export function FotoPerfil({
   nome,
   fotoUrl,
   podeEditar,
+  tamanho = "h-9 w-9",
 }: {
   vendedorId: string;
   nome: string;
   fotoUrl: string | null;
   podeEditar: boolean;
+  /** classes de altura/largura do círculo */
+  tamanho?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
@@ -88,16 +91,17 @@ export function FotoPerfil({
         disabled={!podeEditar || enviando}
         onClick={() => inputRef.current?.click()}
         className={cn(
-          "h-9 w-9 overflow-hidden rounded-full border bg-muted",
+          tamanho,
+          "shrink-0 overflow-hidden rounded-full border bg-muted",
           podeEditar && "cursor-pointer transition-shadow hover:ring-2 hover:ring-interlig-ceu",
           enviando && "animate-pulse opacity-60"
         )}
       >
         {fotoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={fotoUrl} alt={nome} className="h-full w-full object-cover" />
+          <img src={fotoUrl} alt={nome} className="h-full w-full object-cover object-[center_30%]" />
         ) : (
-          <span className="flex h-full w-full items-center justify-center text-xs font-bold text-muted-foreground">
+          <span className="flex h-full w-full items-center justify-center bg-sky-50 text-xs font-semibold text-sky-700">
             {iniciais}
           </span>
         )}

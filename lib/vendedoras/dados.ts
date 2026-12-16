@@ -43,6 +43,19 @@ export type LinhaVendedora = {
    * planos refidelizados válidos no mês corrente, ao lado das vendas.
    */
   refidelizacao?: { planos: number; meta: number } | null;
+  /**
+   * Coordenador (16/12/2026): o resultado e a meta são os da equipe dele
+   * (equipe + apoio que valem no mês), somados às vendas próprias. Os nomes
+   * aparecem abaixo do nome do coordenador.
+   */
+  coordenacao?: { equipe: string[] } | null;
+  /** Retenção (16/12/2026): a linha mostra retidos e receita retida do mês. */
+  retencao?: { retidos: number; casos: number; taxaPct: number } | null;
+  /**
+   * O que a linha soma nos totais do painel. No coordenador são só as vendas
+   * próprias (as da equipe já estão nas linhas das agentes); na retenção, nada.
+   */
+  noTotal: { vendas: number; receita: number; semConsulta: number };
 };
 
 /** Contexto de dias úteis do mês corrente, compartilhado pelos cálculos. */
@@ -87,7 +100,7 @@ export async function listaVendedoras(
   const ehCoord = usuario.perfil === "supervisor";
   let consultaVend = supabase
     .from("vendedores")
-    .select("id, nome, pop_id, setor, sgp_login, pops(nome)")
+    .select("id, nome, pop_id, setor, sgp_login, eh_coordenador, usuario_id, pops(nome)")
     .eq("ativo", true)
     .order("nome");
   // sem filtro, o painel mostra TODOS os setores — inclusive refidelização,
@@ -115,7 +128,9 @@ export async function listaVendedoras(
     )
     .gte("data_venda", menorData)
     .limit(5000);
-  if (!ehCoord && popFiltro) consultaContratos = consultaContratos.eq("pop_id", popFiltro);
+  // o filtro de POP vale para as linhas individuais e é aplicado abaixo: o
+  // coordenador soma a equipe inteira, inclusive quem vende em outra cidade
+  const popDasVendas = !ehCoord && popFiltro ? popFiltro : null;
 
   const [{ data: vendedoras }, { data: contratosBrutos }, { data: metas }, { data: ticketsVendidos }] = await Promise.all([
     consultaVend,
@@ -189,7 +204,56 @@ export async function listaVendedoras(
   const seteAtras = somarDias(cal.hoje, -6);
   const quatorzeAtras = somarDias(cal.hoje, -13);
 
-  const linhas = (vendedoras ?? []).map((v) => {
+  // coordenador (16/12/2026): equipe + apoio que valem no mês (a mesma régua
+  // da comissão de liderança e do CRM: quem está sem meta no mês sai)
+  const { timeDoCoordenador, timeComMetaNoMes } = await import("@/lib/coordenacao");
+  const equipePor = new Map<string, string[]>();
+  await Promise.all(
+    (vendedoras ?? [])
+      .filter((v) => v.eh_coordenador && v.usuario_id)
+      .map(async (v) => {
+        const time = (await timeDoCoordenador(v.usuario_id as string))?.filter((id) => id !== v.id);
+        if (time?.length) equipePor.set(v.id, await timeComMetaNoMes(time, cal.inicioMes));
+      })
+  );
+  const idsEquipes = [...new Set([...equipePor.values()].flat())];
+  const nomeDe = new Map<string, string>();
+  if (idsEquipes.length) {
+    const { data: nomes } = await criarClienteAdmin().from("vendedores").select("id, nome").in("id", idsEquipes);
+    for (const n of nomes ?? []) nomeDe.set(n.id as string, primeiroNome(n.nome as string));
+  }
+
+  // retenção (16/12/2026): retidos e receita retida do mês do período, pela
+  // mesma conta da tela de Retenção
+  const retencaoPor = new Map<string, { retidos: number; vtv: number; casos: number; taxaPct: number }>();
+  if ((vendedoras ?? []).some((v) => v.setor === "retencao")) {
+    const { retencaoDoMes } = await import("@/lib/retencao/dados");
+    for (const r of await retencaoDoMes(primeiroDiaDoMes(periodo.de)))
+      retencaoPor.set(r.agente.toLowerCase(), { retidos: r.retidos, vtv: r.vtvRetido, casos: r.casos, taxaPct: r.taxaPct });
+  }
+
+  const linhas = (vendedoras ?? []).map((v): LinhaVendedora => {
+    if (v.setor === "retencao") {
+      const r = retencaoPor.get(String(v.sgp_login ?? "").toLowerCase());
+      const popRet = v.pops as unknown as { nome: string } | null;
+      return {
+        id: v.id,
+        setor: "retencao",
+        nome: v.nome,
+        pop: popRet?.nome ?? "—",
+        vendas: r?.retidos ?? 0,
+        receita: r?.vtv ?? 0,
+        ticketMedio: r && r.retidos > 0 ? r.vtv / r.retidos : 0,
+        metaMensal: null,
+        percentualMeta: null,
+        pace: null,
+        farol: null,
+        tendencia: "estavel",
+        semConsulta: 0,
+        retencao: { retidos: r?.retidos ?? 0, casos: r?.casos ?? 0, taxaPct: r?.taxaPct ?? 0 },
+        noTotal: { vendas: 0, receita: 0, semConsulta: 0 },
+      };
+    }
     const refid = refidPorAgente.get(v.id);
     // a linha mostra planos refidelizados para o setor de Atendimento e, no
     // filtro de refidelização, também para quem vende e refideliza; fora
@@ -225,19 +289,32 @@ export async function listaVendedoras(
           noIntervalo(seteAtras, cal.hoje),
           noIntervalo(quatorzeAtras, somarDias(seteAtras, -1))
         ),
+        noTotal: { vendas: refid.planos, receita: refid.vtv, semConsulta: 0 },
       };
     }
-    const proprios = contratos.filter((c) => c.vendedor_id === v.id);
-    const vendasP = vendasDoPeriodo(proprios, periodo.de, periodo.ate);
-    const vendasMes = vendasDoPeriodo(proprios, cal.inicioMes, cal.hoje).length;
-    const ult7 = vendasDoPeriodo(proprios, seteAtras, cal.hoje).length;
-    const ant7 = vendasDoPeriodo(proprios, quatorzeAtras, somarDias(seteAtras, -1)).length;
+    const proprios = contratos.filter(
+      (c) => c.vendedor_id === v.id && (!popDasVendas || c.pop_id === popDasVendas)
+    );
+    const vendasProprias = vendasDoPeriodo(proprios, periodo.de, periodo.ate);
+    // coordenador: resultado = vendas próprias + equipe (sem filtro de POP)
+    const equipe = equipePor.get(v.id) ?? null;
+    const base = equipe
+      ? contratos.filter((c) => c.vendedor_id === v.id || equipe.includes(c.vendedor_id ?? ""))
+      : proprios;
+    const vendasP = equipe ? vendasDoPeriodo(base, periodo.de, periodo.ate) : vendasProprias;
+    const vendasMes = vendasDoPeriodo(base, cal.inicioMes, cal.hoje).length;
+    const ult7 = vendasDoPeriodo(base, seteAtras, cal.hoje).length;
+    const ant7 = vendasDoPeriodo(base, quatorzeAtras, somarDias(seteAtras, -1)).length;
 
-    const meta = metaPorVendedora.get(v.id) ?? null;
+    // meta do coordenador = soma das metas da equipe no mês (16/12/2026)
+    const metaEquipe = equipe
+      ? equipe.reduce((t, id) => t + (metaPorVendedora.get(id) ?? 0), 0)
+      : 0;
+    const meta = metaEquipe > 0 ? metaEquipe : (metaPorVendedora.get(v.id) ?? null);
     let farol: LinhaVendedora["farol"] = null;
     if (meta) {
       const porDia = new Map<string, number>();
-      for (const c of vendasDoPeriodo(proprios, cal.inicioMes, cal.hoje)) {
+      for (const c of vendasDoPeriodo(base, cal.inicioMes, cal.hoje)) {
         porDia.set(c.data_venda, (porDia.get(c.data_venda) ?? 0) + 1);
       }
       const proj = projecaoFechamento({
@@ -249,6 +326,7 @@ export async function listaVendedoras(
       farol = farolProjecao(proj, meta);
     }
 
+    const semConsultaProprio = semConsultaPor.get(v.id) ?? 0;
     const popRel = v.pops as unknown as { nome: string } | null;
     return {
       id: v.id,
@@ -263,8 +341,18 @@ export async function listaVendedoras(
       pace: meta ? pace(meta, vendasMes, cal.restantesInclusiveHoje) : null,
       farol,
       tendencia: tendencia(ult7, ant7),
-      semConsulta: semConsultaPor.get(v.id) ?? 0,
+      semConsulta: equipe
+        ? semConsultaProprio + equipe.reduce((t, id) => t + (semConsultaPor.get(id) ?? 0), 0)
+        : semConsultaProprio,
       refidelizacao: refid ? { planos: refid.planos, meta: refid.meta } : null,
+      coordenacao: equipe
+        ? { equipe: equipe.map((id) => nomeDe.get(id) ?? "—").sort((a, b) => a.localeCompare(b)) }
+        : null,
+      noTotal: {
+        vendas: vendasProprias.length,
+        receita: receitaContratada(vendasProprias),
+        semConsulta: semConsultaProprio,
+      },
     };
   });
 
@@ -272,6 +360,10 @@ export async function listaVendedoras(
   return linhas.sort(
     (a, b) => b.vendas - a.vendas || b.ticketMedio - a.ticketMedio || a.nome.localeCompare(b.nome)
   );
+}
+
+function primeiroNome(nome: string): string {
+  return nome.trim().split(/\s+/)[0] ?? nome;
 }
 
 export type VendaListada = {
