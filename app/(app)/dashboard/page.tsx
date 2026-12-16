@@ -15,6 +15,8 @@ import {
 import { exigirPerfil } from "@/lib/auth";
 import { EvolucaoVendas } from "@/components/dashboard/evolucao-vendas";
 import { BaseUnidades } from "@/components/dashboard/base-unidades";
+import { CrescimentoLiquido } from "@/components/dashboard/crescimento-liquido";
+import { serieLiquida, somarUnidades } from "@/lib/dashboard/crescimento-liquido";
 import { montarBaseDaUnidade } from "@/lib/dashboard/base-unidades";
 import { hojeIso, primeiroDiaDoMes, resolverPeriodo } from "@/lib/datas";
 import { carregarDashboard } from "@/lib/dashboard/dados";
@@ -336,6 +338,24 @@ export default async function DashboardPage({
     })
     .filter((u) => u.linhas > 0)
     .map(({ unidade, base }) => ({ unidade, base }));
+  // crescimento líquido (16/12/2026): gestão e direção veem as 3 unidades;
+  // coordenação de unidade só a dela; coordenação de time não vê
+  // (a coordenação de BN e VX tem time cadastrado, então vale o POP dela)
+  const popDaCoordenacao =
+    usuario.perfil === "supervisor" ? (d.pops.find((p) => p.id === usuario.pop_id)?.nome ?? null) : null;
+  const unidadesLiquido = ["Altamira", "Vitória do Xingu", "Brasil Novo"]
+    .filter((u) =>
+      usuario.perfil !== "supervisor" ? true : ["Vitória do Xingu", "Brasil Novo"].includes(popDaCoordenacao ?? "") && u === popDaCoordenacao
+    )
+    .map((unidade) => ({
+      unidade,
+      linhas: (baseUnidades ?? [])
+        .filter((b) => b.unidade === unidade)
+        .map((b) => ({ mes: String(b.mes), ativos: Number(b.ativos ?? 0), novos: Number(b.novos ?? 0) })),
+    }))
+    .filter((u) => u.linhas.length > 1);
+  const liquido = unidadesLiquido.map((u) => ({ unidade: u.unidade, serie: serieLiquida(u.linhas, hojeStm.slice(0, 7)) }));
+  const liquidoTotal = serieLiquida(somarUnidades(unidadesLiquido.map((u) => u.linhas)), hojeStm.slice(0, 7));
   const MES_CURTO = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
   const baseAtualPorUnidade = ["Altamira", "Vitória do Xingu", "Brasil Novo"]
     .map((unidade) => {
@@ -425,6 +445,11 @@ export default async function DashboardPage({
       <div className={popSupervisor || timeIds ? "grid gap-4" : "grid gap-4 xl:grid-cols-[minmax(0,1fr)_19rem]"}>
         {/* coluna principal */}
         <div className="space-y-4">
+          {/* adição líquida, churn e ITC do último mês fechado (16/12/2026) */}
+          {liquido.length > 0 && (
+            <CrescimentoLiquido total={liquidoTotal} unidades={liquido} lidoEm={atualizadoEm ?? null} />
+          )}
+
           {/* KPIs */}
           {/* 5 cartões sem buraco: md = 6 colunas (3 de span-2 + 2 de span-3); xl = 5 iguais */}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-6 xl:grid-cols-5">
