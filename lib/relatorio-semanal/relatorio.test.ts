@@ -4,6 +4,7 @@ vi.mock("server-only", () => ({}));
 
 import { diasDaSemana, horaSantarem, mesDeReferencia, rotuloSemana, rotuloSemanaCurto, semanaDe, ultimaSemanaCompleta } from "./periodo";
 import { contagemStatus, montarPlacar } from "./placar";
+import { PARAMETROS_PADRAO, normalizarParametros } from "./parametros";
 import { foraDasVendas } from "./dados";
 import { lerDestinatarios, montarAvisoFalha, montarEmailRelatorio } from "./email";
 import { VALIDADE_PDF_MS, assinarPdf, conferirAssinaturaPdf } from "./assinatura";
@@ -70,6 +71,8 @@ function semanaDoModelo(): Omit<DadosRelatorio, "placar"> {
       metaMes: 225,
       diasExpedienteMes: 27,
       diasExpedienteDecorridos: 27,
+      mesAntesDaSemana: 176,
+      diasExpedienteDesdeASemana: 6,
       mesAnterior: 300,
       receitaMesAnterior: 36000,
       porVendedor: [
@@ -94,42 +97,85 @@ function semanaDoModelo(): Omit<DadosRelatorio, "placar"> {
       pendentesSemana: [3, 3, 4, 4, 5, 5, 7].map((idade, i) => ({ contrato: String(23000 + i), vendedor: "Damely", idadeDias: idade })),
       acima48hSemana: 7,
       antigasSemAssinar: 56,
+      semana: { vendas: 86, noPrazo: 70, foraDoPrazo: 7, aguardando: 9 },
+      mes: { vendas: 262, noPrazo: 233, foraDoPrazo: 20, aguardando: 9 },
     },
-    esteira: { ativacoesSemana: 63, cancelamentosSemana: 20, diasVendaAtivacao: 0.2, aguardandoSemana: 18, paradasMais7Dias: 0, antigasAguardando: 574 },
+    esteira: {
+      ativacoesSemana: 63,
+      cancelamentosSemana: 20,
+      diasVendaAtivacao: 0.2,
+      aguardandoSemana: 18,
+      paradasMais7Dias: 0,
+      antigasAguardando: 574,
+      medianaDias: 2,
+      ate7Dias: 55,
+      casosLongos: [{ contrato: "18000", dias: 946 }],
+    },
     base: { ativos: 9214, suspensos: 650, porPraca: [{ nome: "Altamira", ativos: 7481, suspensos: 500 }], fechamento: null, meta: 10000, prazo: "2026-12-31", diasRestantes: 59, faltam: 786, ativosAnterior: null, porPracaAnterior: null },
-    debito: { clientes: 592, emRisco: 74790, emAberto: 71289, boletos: 643, contatados7d: 0, faixas: [], anterior: null },
     refidelizacao: [],
     conferir: [],
   };
 }
 
 describe("placar da semana", () => {
-  it("a semana do modelo dá 5 críticos, 2 em atenção, 2 ok e 1 sem meta", () => {
+  it("sete indicadores (22/12/2026): sem receita e ticket, sem time e sem fila de débito", () => {
     const placar = montarPlacar(semanaDoModelo());
-    expect(placar).toHaveLength(10);
     const status = Object.fromEntries(placar.map((p) => [p.chave, p.status]));
     expect(status).toEqual({
       vendas_mes: "ok",
       vendas_semana: "ok",
-      receita_ticket: "sem_meta",
-      consulta: "critico",
-      assinatura: "critico",
-      time: "critico",
-      origem: "critico",
-      base: "atencao",
-      esteira: "atencao",
-      debito: "critico",
+      consulta: "critico", // 51% com consulta
+      assinatura: "ok", // 70 de 77 = 91%
+      origem: "implantacao",
+      base: "atencao", // +43 contra ≈ 94 por semana
+      esteira: "atencao", // 55 de 63 = 87%
     });
-    expect(contagemStatus(placar)).toEqual({ ok: 2, atencao: 2, critico: 5, sem_meta: 1 });
+    expect(contagemStatus(placar)).toMatchObject({ critico: 1, implantacao: 1 });
   });
   it("mês aberto compara com o esperado até a data, pelos dias de expediente", () => {
     const d = semanaDoModelo();
     d.leitura.mes = { ...d.leitura.mes, fechado: false };
     d.vendas.diasExpedienteDecorridos = 13; // metade do mês
-    d.vendas.mes = 100; // esperado ≈ 108: 92% → atenção
-    expect(montarPlacar(d).find((p) => p.chave === "vendas_mes")?.status).toBe("atencao");
-    d.vendas.mes = 80; // 74% do esperado → crítico
+    d.vendas.mes = 100; // projeção 208 de 225: 92% → atenção
+    const item = montarPlacar(d).find((p) => p.chave === "vendas_mes")!;
+    expect(item.status).toBe("atencao");
+    expect(item.metaDetalhe).toContain("o mês fecha em ≈ 208, 92% da meta");
+    d.vendas.mes = 80; // projeção 160: 71% → crítico
     expect(montarPlacar(d).find((p) => p.chave === "vendas_mes")?.status).toBe("critico");
+  });
+  it("vendas da semana contra o que faltava para fechar o mês (semana de 14 a 20/12/2026)", () => {
+    const d = semanaDoModelo();
+    d.vendas.metaMes = 285;
+    d.vendas.mesAntesDaSemana = 114; // faltavam 171 em 15 dias: 11,4 por dia, 68 em 6 dias
+    d.vendas.diasExpedienteDesdeASemana = 15;
+    d.vendas.semana = 66;
+    d.vendas.semanaAnterior = 66;
+    const item = montarPlacar(d).find((p) => p.chave === "vendas_semana")!;
+    expect(item.meta).toBe("68 na semana");
+    expect(item.status).toBe("atencao"); // 97%: era "ok" pela meta diária fixa
+    expect(item.realizado).toBe("66 vendas (igual da semana anterior, 66)");
+    d.vendas.mesAntesDaSemana = 290;
+    expect(montarPlacar(d).find((p) => p.chave === "vendas_semana")?.status).toBe("ok");
+  });
+  it("assinatura em percentual, esteira pelos 7 dias e régua dos parâmetros", () => {
+    const d = semanaDoModelo();
+    d.assinatura.semana = { vendas: 66, noPrazo: 50, foraDoPrazo: 8, aguardando: 8 }; // 86% → atenção
+    const s1 = Object.fromEntries(montarPlacar(d).map((p) => [p.chave, p.status]));
+    expect(s1.assinatura).toBe("atencao");
+    const rigido = { ...PARAMETROS_PADRAO, assinaturaOk: 0.95, assinaturaAtencao: 0.9, esteiraOk: 0.8, esteiraAtencao: 0.7 };
+    const s2 = Object.fromEntries(montarPlacar(d, rigido).map((p) => [p.chave, p.status]));
+    expect([s2.assinatura, s2.esteira]).toEqual(["critico", "ok"]);
+  });
+  it("crescimento líquido = ativações menos cancelamentos; meta vencida fica sem meta", () => {
+    const d = semanaDoModelo();
+    d.esteira.ativacoesSemana = 53;
+    d.esteira.cancelamentosSemana = 42;
+    const item = montarPlacar(d).find((p) => p.chave === "base")!;
+    expect(item.realizado).toBe("+11 clientes na semana (53 ativações − 42 cancelamentos)");
+    d.esteira.cancelamentosSemana = 60;
+    expect(montarPlacar(d).find((p) => p.chave === "base")?.status).toBe("critico");
+    d.base.diasRestantes = 0;
+    expect(montarPlacar(d).find((p) => p.chave === "base")?.status).toBe("sem_meta");
   });
   it("sem meta cadastrada, vendas do mês e da semana ficam sem meta", () => {
     const d = semanaDoModelo();
@@ -138,19 +184,21 @@ describe("placar da semana", () => {
     const s = Object.fromEntries(montarPlacar(d).map((p) => [p.chave, p.status]));
     expect([s.vendas_mes, s.vendas_semana]).toEqual(["sem_meta", "sem_meta"]);
   });
-  it("base: com o relatório anterior, compara a variação com o ritmo necessário", () => {
-    const d = semanaDoModelo();
-    d.base.ativosAnterior = 9144; // +70 contra ≈ 94 por semana → atenção
-    expect(montarPlacar(d).find((p) => p.chave === "base")?.status).toBe("atencao");
-    d.base.ativosAnterior = 9100; // +114 → ok
-    expect(montarPlacar(d).find((p) => p.chave === "base")?.status).toBe("ok");
-    d.base.ativosAnterior = 9300; // caiu → crítico
-    expect(montarPlacar(d).find((p) => p.chave === "base")?.status).toBe("critico");
-  });
   it("os textos do placar não mostram NaN nem undefined", () => {
     for (const p of montarPlacar(semanaDoModelo())) {
       expect(JSON.stringify(p)).not.toMatch(/NaN|undefined|Infinity/);
     }
+  });
+});
+
+describe("parâmetros do relatório", () => {
+  it("o que vier errado fica no padrão; atenção nunca acima de ok", () => {
+    expect(normalizarParametros(null)).toEqual(PARAMETROS_PADRAO);
+    expect(normalizarParametros({ consultaOk: 2, assinaturaOk: "0.85", assinaturaAtencao: 0.95 })).toMatchObject({
+      consultaOk: PARAMETROS_PADRAO.consultaOk,
+      assinaturaOk: 0.85,
+      assinaturaAtencao: 0.85,
+    });
   });
 });
 
@@ -164,7 +212,7 @@ describe("e-mail do relatório", () => {
       melhor: "Melhor indicador: vendas da semana, 86 (48% acima da anterior).",
       pior: "Pior indicador: fila de débito, 592 clientes e R$ 74,8 mil/mês em risco, sem nenhum contato.",
       base: "Base de ativos: 9.214 hoje, faltam 786 para 10.000.",
-      criticos: "Cinco dos dez indicadores estão críticos: consulta, assinatura, time, origem e fila de débito.",
+      criticos: "Um dos sete indicadores está crítico: consulta de crédito.",
       decidir: "Para decidir com o Paulo: quem contata a fila e quando.",
     },
   } as TextosRelatorio;
@@ -192,7 +240,8 @@ describe("e-mail do relatório", () => {
   it("sem os textos do Claude, o resumo sai dos números", () => {
     const e = montarEmailRelatorio({ semana: semanaDe("2026-10-26"), dados: dados(), textos: null, saudacao: "Estevam" });
     expect(e.texto).toContain("Vendas: 86 vendas novas na semana e 262 no mês, 116% da meta de 225.");
-    expect(e.texto).toContain("Cinco dos dez indicadores estão críticos:");
+    expect(e.texto).toContain("Um dos sete indicadores está crítico: Consulta de crédito feita.");
+    expect(e.texto).not.toMatch(/Fila de débito/);
     expect(e.texto).not.toMatch(/NaN|undefined|null/);
   });
   it("o HTML escapa o que vem do texto", () => {

@@ -32,7 +32,7 @@ const Bloco = z.object({
 const Esquema = z.object({
   veredito: z.string(),
   insights: z.object({ neutra: z.array(Item), advogado: z.array(Item), estrategica: z.array(Item) }),
-  cobranca: z.object({ base: Bloco, esteira: Bloco, retencao: Bloco }),
+  cobranca: z.object({ base: Bloco, esteira: Bloco }),
   perguntasSemana: z.array(z.object({ pergunta: z.string(), contexto: z.string() })),
   sugestoesChecklist: z.array(z.string()),
   email: z.object({ melhor: z.string(), pior: z.string(), base: z.string(), criticos: z.string(), decidir: z.string() }),
@@ -47,7 +47,10 @@ Regras, sem exceção:
 4. O status de cada indicador do placar já vem calculado pela plataforma. Não contradiga o status.
 5. Quando um dado parecer errado ou incoerente, diga que é para conferir no sistema, sem tirar conclusão sobre ele. A lista "conferir" traz as incoerências já encontradas.
 6. Seja específico: diga quem, quanto e até quando. Evite frases genéricas como "melhorar o processo".
-7. Não use emoji nem markdown.`;
+7. Não use emoji nem markdown.
+8. A fila de débito e a cobrança de inadimplentes são do financeiro, em Santarém, e não da retenção nem do comercial local: não cite fila de débito, contato com inadimplentes nem a Sandryne como responsável por cobrança.
+9. Quem aparece com setor "coordenação" em porVendedor é coordenador: não tem meta própria de venda, então não trate como vendedor zerado nem compare com meta individual.
+10. A origem da venda está em implantação (a pergunta vai entrar no atendimento e a resposta no CRM): não trate como problema nem como indicador crítico.`;
 
 function instrucoes(d: DadosRelatorio, anterior: { checklist: string[]; statusAnterior: Record<string, string> } | null) {
   return `Dados da semana (JSON; valores em reais por mês; datas aaaa-mm-dd):
@@ -58,14 +61,14 @@ ${anterior ? `Relatório anterior: status do placar ${JSON.stringify(anterior.st
 Escreva:
 - veredito: 2 ou 3 frases (até 60 palavras) com a leitura da semana: o que foi bem, o que preocupa e o tamanho disso.
 - insights.neutra: 4 itens com os fatos principais, sem opinião.
-- insights.advogado: 5 a 7 itens com os riscos e o que os números escondem (dependência de poucas pessoas, qualidade da venda, fila de débito, dados que não fecham).
+- insights.advogado: 5 a 7 itens com os riscos e o que os números escondem (dependência de poucas pessoas, qualidade da venda, dados que não fecham).
 - insights.estrategica: 4 ou 5 itens com o que fazer para chegar à meta do ano e o que vale mais a pena.
   Em cada item, "destaque" é o começo da frase que vai em negrito (pode ficar vazio) e "texto" é o resto.
-- cobranca.base, cobranca.esteira e cobranca.retencao: para cada área, de quem cobrar, 3 a 5 coisas concretas a cobrar (com números e contratos quando houver), a pergunta-chave para a reunião, a cadência de acompanhamento e o sinal de que melhorou. Na retenção, quem executa é a Sandryne Souza e quem responde pelo resultado é o Paulo.
+- cobranca.base e cobranca.esteira: para cada área, de quem cobrar, 3 a 5 coisas concretas a cobrar (com números e contratos quando houver), a pergunta-chave para a reunião, a cadência de acompanhamento e o sinal de que melhorou. O crescimento líquido da semana é ativações menos cancelamentos.
 - perguntasSemana: 5 ou 6 perguntas para a reunião, cada uma com um contexto curto (os números que justificam a pergunta).
 - sugestoesChecklist: até 5 ações para o checklist do Paulo até a próxima segunda, cada uma com quem faz o quê.
 - email: 5 frases curtas para o corpo do e-mail ao CEO:
-  melhor = "Melhor indicador: …"; pior = "Pior indicador: …"; base = "Base de ativos: …"; criticos = quantos dos dez estão críticos e quais (ex.: "Seis dos dez indicadores estão críticos: …"); decidir = "Para decidir com o Paulo: …".`;
+  melhor = "Melhor indicador: …"; pior = "Pior indicador: …"; base = "Base de ativos: …"; criticos = quantos dos ${d.placar.length} indicadores estão críticos e quais (ex.: "Dois dos ${d.placar.length} indicadores estão críticos: …"; indicador em implantação não conta); decidir = "Para decidir com o Paulo: …".`;
 }
 
 export async function escreverTextos(

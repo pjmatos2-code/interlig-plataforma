@@ -27,13 +27,16 @@ export function linhasDoResumo(d: DadosRelatorio, t: TextosRelatorio | null): st
   const c = contagemStatus(d.placar);
   const v = d.vendas;
   const criticos = d.placar.filter((p) => p.status === "critico").map((p) => p.indicador);
+  const total = (EXTENSO[d.placar.length] ?? num(d.placar.length)).toLowerCase();
   return [
     `Vendas: ${plural(v.semana, "venda nova", "vendas novas")} na semana e ${num(v.mes)} no mês${v.metaMes ? `, ${pct(v.mes / v.metaMes)} da meta de ${num(v.metaMes)}` : ""}.`,
     `Base de ativos: ${num(d.base.ativos)} hoje, faltam ${num(Math.max(0, d.base.faltam))} para ${num(d.base.meta)}.`,
-    `Fila de débito: ${plural(d.debito.clientes, "cliente", "clientes")} e ${reaisMil(d.debito.emRisco)}/mês em risco, ${num(d.debito.contatados7d)} contatados em 7 dias.`,
+    ...(d.debito
+      ? [`Fila de débito: ${plural(d.debito.clientes, "cliente", "clientes")} e ${reaisMil(d.debito.emRisco)}/mês em risco, ${num(d.debito.contatados7d)} contatados em 7 dias.`]
+      : []),
     criticos.length
-      ? `${EXTENSO[c.critico] ?? num(c.critico)} dos dez indicadores ${c.critico === 1 ? "está crítico" : "estão críticos"}: ${lista(criticos)}.`
-      : "Nenhum dos dez indicadores está crítico.",
+      ? `${EXTENSO[c.critico] ?? num(c.critico)} dos ${total} indicadores ${c.critico === 1 ? "está crítico" : "estão críticos"}: ${lista(criticos)}.`
+      : `Nenhum dos ${total} indicadores está crítico.`,
   ];
 }
 

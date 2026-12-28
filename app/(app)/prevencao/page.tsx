@@ -26,6 +26,15 @@ import { ExportarPlanilha } from "./exportar";
 export const dynamic = "force-dynamic";
 
 type Aba = "debito" | "pedidos" | "insatisfacao" | "motivos";
+
+/**
+ * Aba Débito desligada em 22/12/2026 (reunião Paulo e Estevam): a fila de
+ * débito é da cobrança, feita pelo financeiro em Santarém, e não da retenção
+ * local. O código e os dados ficam; para religar, troque para true.
+ */
+const DEBITO_ATIVO = false;
+const ABAS: Aba[] = DEBITO_ATIVO ? ["debito", "pedidos", "insatisfacao", "motivos"] : ["pedidos", "insatisfacao", "motivos"];
+const ABA_PADRAO: Aba = ABAS[0];
 type Busca = { aba?: string; unidade?: string; segmento?: string; faixa?: string; ver?: string; mes?: string };
 
 const UNIDADES = ["Altamira", "Vitória do Xingu", "Brasil Novo"];
@@ -61,15 +70,13 @@ export default async function PrevencaoPage({ searchParams }: { searchParams: Bu
   }
   const unidade = unidadeFixa ?? (UNIDADES.includes(searchParams.unidade ?? "") ? searchParams.unidade! : null);
   const corporativo = searchParams.segmento === "corporativo";
-  const aba: Aba = (["debito", "pedidos", "insatisfacao", "motivos"] as const).includes(searchParams.aba as Aba)
-    ? (searchParams.aba as Aba)
-    : "debito";
+  const aba: Aba = ABAS.includes(searchParams.aba as Aba) ? (searchParams.aba as Aba) : ABA_PADRAO;
 
   const href = (extra: Partial<Busca>) => {
     const p = new URLSearchParams();
     const tudo: Busca = { aba, unidade: unidadeFixa ? undefined : unidade ?? undefined, segmento: corporativo ? "corporativo" : undefined, ...extra };
     for (const [k, v] of Object.entries(tudo)) if (v) p.set(k, v);
-    if (p.get("aba") === "debito") p.delete("aba");
+    if (p.get("aba") === ABA_PADRAO) p.delete("aba");
     const q = p.toString();
     return q ? `/prevencao?${q}` : "/prevencao";
   };
@@ -137,7 +144,7 @@ export default async function PrevencaoPage({ searchParams }: { searchParams: Bu
             ["insatisfacao", "Insatisfação", <Headset key="i" className="h-4 w-4" />],
             ["motivos", "Motivos", <PieChart key="i" className="h-4 w-4" />],
           ] as [Aba, string, React.ReactNode][]
-        ).map(([chave, rotulo, icone]) => {
+        ).filter(([chave]) => ABAS.includes(chave)).map(([chave, rotulo, icone]) => {
           const ativa = aba === chave;
           return (
             <a
@@ -532,7 +539,7 @@ async function AbaPedidos({
         para ligar depois: todo pedido precisa passar pela retenção antes de ser executado. Aqui está cada pedido aberto no
         SGP (ocorrência &quot;Cancelamento Contrato&quot;) e se ele passou pela retenção — caso aberto na Retenção da plataforma
         ou ocorrência &quot;Retenção de Cancelamento&quot; no SGP. Clientes suspensos cancelados por débito (os lotes de
-        inadimplência) não entram aqui — estão nas abas Débito e Motivos.
+        inadimplência) não entram aqui — estão na aba Motivos.
       </Nota>
       <div className="mb-4 flex items-center gap-2 text-sm">
         <a href={href({ mes: mesAnt })} className="rounded-md border px-2.5 py-1 hover:bg-muted">‹</a>

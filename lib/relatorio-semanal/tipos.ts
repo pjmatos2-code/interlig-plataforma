@@ -7,12 +7,16 @@
  * semana não muda depois de pronto.
  */
 
+import type { Parametros } from "./parametros";
+
 export type Status = "ok" | "atencao" | "critico" | "sem_meta";
+/** no placar do relatório, "implantacao": indicador que ainda não tem de onde ler (não conta como crítico) */
+export type StatusPlacar = Status | "implantacao";
 
 export type ItemPlacar = {
   chave: string;
   grupo: "comercial" | "outras";
-  status: Status;
+  status: StatusPlacar;
   indicador: string;
   subtitulo: string;
   realizado: string;
@@ -68,6 +72,10 @@ export type DadosRelatorio = {
     /** até o fim da semana, para mês aberto */
     diasExpedienteMes: number;
     diasExpedienteDecorridos: number;
+    /** vendas do mês feitas antes da segunda da semana (desde 22/12/2026) */
+    mesAntesDaSemana?: number;
+    /** dias de expediente do mês da segunda da semana até o fim do mês (desde 22/12/2026) */
+    diasExpedienteDesdeASemana?: number;
     mesAnterior: number;
     receitaMesAnterior: number;
     porVendedor: LinhaVendedor[];
@@ -93,8 +101,11 @@ export type DadosRelatorio = {
     /** vendas da semana ainda sem assinatura */
     pendentesSemana: PendenteAssinatura[];
     acima48hSemana: number;
-    /** vendas de antes da semana ainda sem assinatura */
+    /** vendas de antes da semana ainda sem assinatura (desde 22/12/2026, só as dos 60 dias anteriores) */
     antigasSemAssinar: number;
+    /** prazo de 48h (desde 22/12/2026): assinadas em até 2 dias, fora do prazo e ainda dentro dele */
+    semana?: PrazoAssinatura;
+    mes?: PrazoAssinatura;
   };
   esteira: {
     ativacoesSemana: number;
@@ -104,6 +115,10 @@ export type DadosRelatorio = {
     aguardandoSemana: number;
     paradasMais7Dias: number;
     antigasAguardando: number;
+    /** desde 22/12/2026: mediana (a média se perde com um contrato antigo), ativadas em até 7 dias e os casos de mais de 30 dias */
+    medianaDias?: number | null;
+    ate7Dias?: number;
+    casosLongos?: { contrato: string; dias: number }[];
   };
   base: {
     ativos: number;
@@ -120,7 +135,8 @@ export type DadosRelatorio = {
     ativosAnterior: number | null;
     porPracaAnterior: { nome: string; ativos: number }[] | null;
   };
-  debito: {
+  /** só nos relatórios até 21/12/2026: a fila de débito é da cobrança de Santarém, não da retenção (22/12/2026) */
+  debito?: {
     clientes: number;
     emRisco: number;
     emAberto: number;
@@ -133,7 +149,11 @@ export type DadosRelatorio = {
   /** inconsistências encontradas nos dados (viram "Para conferir") */
   conferir: string[];
   placar: ItemPlacar[];
+  /** a régua usada no placar desta semana (desde 22/12/2026) */
+  parametros?: Parametros;
 };
+
+export type PrazoAssinatura = { vendas: number; noPrazo: number; foraDoPrazo: number; aguardando: number };
 
 export type ItemInsight = { destaque: string; texto: string };
 
@@ -148,7 +168,7 @@ export type BlocoCobranca = {
 export type TextosRelatorio = {
   veredito: string;
   insights: { neutra: ItemInsight[]; advogado: ItemInsight[]; estrategica: ItemInsight[] };
-  cobranca: { base: BlocoCobranca; esteira: BlocoCobranca; retencao: BlocoCobranca };
+  cobranca: { base: BlocoCobranca; esteira: BlocoCobranca; retencao?: BlocoCobranca };
   perguntasSemana: { pergunta: string; contexto: string }[];
   sugestoesChecklist: string[];
   email: { melhor: string; pior: string; base: string; criticos: string; decidir: string };

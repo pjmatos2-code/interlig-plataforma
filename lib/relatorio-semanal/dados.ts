@@ -11,12 +11,11 @@ import {
   tempoMedioVendaAtivacao,
   type ContratoIndicador,
 } from "@/lib/indicadores/regras";
-import { filaDebito } from "@/lib/prevencao/dados";
 import { refidelizacaoDoMes } from "@/lib/refidelizacao/dados";
 import { familiaPlano } from "@/lib/sgp/fidelidade";
 import { ROTULO_ORIGEM, type CategoriaOrigem } from "@/lib/tipos";
 import { diasDaSemana, diasEntre, hojeSantarem, mesAnterior, mesDeReferencia, semanaAnterior, somarDias, type Semana } from "./periodo";
-import type { DadosRelatorio, FaixaDebito, LinhaDistribuicao, LinhaVendedor } from "./tipos";
+import type { DadosRelatorio, LinhaDistribuicao, LinhaVendedor, PrazoAssinatura } from "./tipos";
 import { num, plural, reais } from "./formato";
 
 /**
@@ -33,7 +32,10 @@ import { num, plural, reais } from "./formato";
  *    score da Consult Center), com o fuso de Santarém;
  *  - assinatura e instalação = mesmas regras da Esteira (5.7 e 5.8, OS
  *    aberta no SGP), todas as páginas (as telas cortam em 1.000 linhas);
- *  - base = crescimento_base (o card do Dashboard); fila = Prevenção.
+ *  - base = crescimento_base (o card do Dashboard); crescimento líquido da
+ *    semana = ativações menos cancelamentos (22/12/2026);
+ *  - a fila de débito saiu do relatório em 22/12/2026: a cobrança é feita
+ *    por Santarém, não pela retenção local.
  */
 
 /** meta do ano (Dashboard, decisão de 30/09/2026) */
@@ -87,7 +89,7 @@ export async function montarDados(semana: Semana, anterior: DadosRelatorio | nul
   const sa = semanaAnterior(semana);
   const fimMes = mes.fechado ? mes.ate : semana.fim;
 
-  const [vendasBrutas, pendencias, osAbertas, ativadas, cancelados, metas, vendedores, pops, tickets, base, fila, diaUtil] = await Promise.all([
+  const [vendasBrutas, pendencias, osAbertas, ativadas, cancelados, metas, vendedores, pops, tickets, base, diaUtil] = await Promise.all([
     todas<Bruto>((de, ate) => admin.from("contratos").select(CAMPOS).gte("data_venda", ma.de).lte("data_venda", semana.fim).order("id").range(de, ate)),
     // estoque de pendências (todas as vendas, como "ver todas" da Esteira)
     todas<Bruto>((de, ate) =>
@@ -115,7 +117,6 @@ export async function montarDados(semana: Semana, anterior: DadosRelatorio | nul
         .range(de, ate)
     ),
     admin.from("crescimento_base").select("mes, unidade, ativos, suspensos").order("mes").then((r) => r.data ?? []),
-    filaDebito(),
     carregarDiasUteis(mes.de < semana.inicio ? mes.de : semana.inicio, mes.ate > semana.fim ? mes.ate : semana.fim),
   ]);
 
@@ -181,14 +182,16 @@ export async function montarDados(semana: Semana, anterior: DadosRelatorio | nul
     const id = v.id as string;
     const semanaV = vSemana.filter((c) => c.vendedor_id === id);
     const mesV = vMes.filter((c) => c.vendedor_id === id);
-    const metaV = metaVend.get(id) ?? null;
+    // coordenador (Marcelo, Aline, Railson): a meta cadastrada é a da equipe,
+    // não a dele — só aparece se vendeu, e sem meta (22/12/2026)
+    const metaV = v.eh_coordenador ? null : metaVend.get(id) ?? null;
     const vendeu = semanaV.length > 0 || mesV.length > 0;
     const doTime = v.ativo && SETORES_VENDA.includes(String(v.setor)) && !v.eh_coordenador;
     if (!vendeu && !doTime && !metaV) continue;
     porVendedor.push({
       nome: String(v.nome),
       praca: v.pop_id ? nomePop.get(v.pop_id as string) ?? null : null,
-      setor: ROTULO_SETOR_CURTO[String(v.setor)] ?? null,
+      setor: v.eh_coordenador ? "coordenação" : ROTULO_SETOR_CURTO[String(v.setor)] ?? null,
       vendasSemana: semanaV.length,
       ticketSemana: ticket(semanaV),
       semConsultaSemana: tSemana.filter((t) => t.vendedor_id === id).length,
@@ -205,7 +208,9 @@ export async function montarDados(semana: Semana, anterior: DadosRelatorio | nul
     return { contrato: c.sgp_contrato_id ?? c.id.slice(0, 8), vendedor: nomeVendedor(c), idadeDias: p.idadeDias };
   });
   const pendenciasComercial = pendencias.filter((c) => !fora(c));
-  const antigasSemAssinar = pendentesAssinatura(pendenciasComercial.filter((c) => c.data_venda < semana.inicio), hoje).length;
+  // "antigas" = vendas dos 60 dias antes da semana (22/12/2026: o histórico inteiro dava 560, com cadastro velho do SGP)
+  const inicioAntigas = somarDias(semana.inicio, -60);
+  const antigasSemAssinar = pendentesAssinatura(pendenciasComercial.filter((c) => c.data_venda < semana.inicio && c.data_venda >= inicioAntigas), hoje).length;
 
   const aguardando = new Map<string, { c: Bruto; idade: number }>();
   for (const os of osAbertas) {
@@ -242,19 +247,31 @@ export async function montarDados(semana: Semana, anterior: DadosRelatorio | nul
         }
       : null;
 
-  // ---------------- fila de débito (Prevenção)
-  const agora = Date.now();
-  const contatados7d = fila.filter((l) => l.contato && agora - Date.parse(l.contato.em) <= 7 * 86_400_000).length;
-  const FAIXAS: [string, number, number][] = [
-    ["16 a 30 dias", 16, 30],
-    ["31 a 60 dias", 31, 60],
-    ["61 a 90 dias", 61, 90],
-    ["Mais de 90 dias", 91, Number.MAX_SAFE_INTEGER],
-  ];
-  const faixas: FaixaDebito[] = FAIXAS.map(([faixa, de, ate]) => {
-    const l = fila.filter((x) => x.diasAtraso >= de && x.diasAtraso <= ate);
-    return { faixa, clientes: l.length, valor: l.reduce((t, x) => t + x.valor, 0) };
-  });
+  // ---------------- prazo de 48h da assinatura (22/12/2026): assinada em até
+  // 2 dias da venda (ou dispensada) está no prazo; sem assinar há mais de 2
+  // dias, ou assinada depois disso, passou; sem assinar há até 2 dias ainda
+  // está dentro dele e fica fora da conta.
+  const prazo = (l: Bruto[]): PrazoAssinatura => {
+    const r = { vendas: l.length, noPrazo: 0, foraDoPrazo: 0, aguardando: 0 };
+    for (const c of l) {
+      if (c.assinatura_dispensada) r.noPrazo++;
+      else if (c.data_assinatura) diasEntre(c.data_venda, c.data_assinatura) <= 2 ? r.noPrazo++ : r.foraDoPrazo++;
+      else diasEntre(c.data_venda, hoje) > 2 ? r.foraDoPrazo++ : r.aguardando++;
+    }
+    return r;
+  };
+
+  // ---------------- esteira (22/12/2026): mediana e até 7 dias — um contrato
+  // antigo ativado agora (946 dias em 12/2026) puxava a média para 20 dias
+  const diasAtivacao = ativadas
+    .filter((c) => c.data_venda && c.data_ativacao)
+    .map((c) => ({ contrato: String(c.sgp_contrato_id ?? c.id.slice(0, 8)), dias: Math.max(0, diasEntre(c.data_venda, c.data_ativacao!)) }))
+    .sort((a, b) => a.dias - b.dias);
+  const medianaDias = diasAtivacao.length
+    ? diasAtivacao.length % 2
+      ? diasAtivacao[(diasAtivacao.length - 1) / 2].dias
+      : Math.round((diasAtivacao[diasAtivacao.length / 2 - 1].dias + diasAtivacao[diasAtivacao.length / 2].dias) / 2)
+    : null;
 
   // ---------------- refidelização (aditivos válidos das agentes)
   const meses = [...new Set([mes.de, `${semana.fim.slice(0, 7)}-01`, `${semana.inicio.slice(0, 7)}-01`])];
@@ -291,11 +308,6 @@ export async function montarDados(semana: Semana, anterior: DadosRelatorio | nul
     conferir.push(
       `${plural(ativadosSemAssinar.length, "contrato aparece", "contratos aparecem")} como instalado e ainda sem assinatura (${ativadosSemAssinar.slice(0, 6).map((c) => `#${c.sgp_contrato_id}`).join(", ")}${ativadosSemAssinar.length > 6 ? "…" : ""}).`
     );
-  const filaSuspeita = fila.filter((l) => /TESTE/i.test(l.cliente) || l.diasAtraso > 365);
-  if (filaSuspeita.length)
-    conferir.push(
-      `Fila de débito: ${plural(filaSuspeita.length, "registro parece", "registros parecem")} cadastro de teste ou atraso de mais de um ano (${filaSuspeita.slice(0, 4).map((l) => `#${l.sgpContratoId}, ${num(l.diasAtraso)} dias`).join("; ")}${filaSuspeita.length > 4 ? "…" : ""}). Limpar a fila deixa o número real.`
-    );
   if (metaMes == null) conferir.push(`Não há meta de vendas cadastrada para ${mes.nome}: sem ela não há ritmo nem cobrança por vendedor.`);
   if (refMes.totais.validos === 0 && diasExpedienteDecorridos >= 5)
     conferir.push(`Refidelização zerada em ${mes.nome}: nenhum aditivo válido das agentes. Conferir se a leitura dos aditivos do SGP está rodando.`);
@@ -327,6 +339,8 @@ export async function montarDados(semana: Semana, anterior: DadosRelatorio | nul
       metaMes,
       diasExpedienteMes,
       diasExpedienteDecorridos,
+      mesAntesDaSemana: vMes.filter((c) => c.data_venda < semana.inicio).length,
+      diasExpedienteDesdeASemana: diasMes.filter((d) => d >= semana.inicio && diaUtil(d)).length,
       mesAnterior: vMesAnt.length,
       receitaMesAnterior: receita(vMesAnt),
       porVendedor,
@@ -346,8 +360,10 @@ export async function montarDados(semana: Semana, anterior: DadosRelatorio | nul
     consulta: { vendasSemana: vSemana.length, semConsultaSemana: Math.min(tSemana.length, vSemana.length), semConsultaMes: Math.min(tMes.length, vMes.length) },
     assinatura: {
       pendentesSemana: pendSemana,
-      acima48hSemana: pendSemana.filter((p) => p.idadeDias >= 2).length,
+      acima48hSemana: pendSemana.filter((p) => p.idadeDias > 2).length,
       antigasSemAssinar,
+      semana: prazo(vSemana),
+      mes: prazo(vMes),
     },
     esteira: {
       ativacoesSemana,
@@ -355,7 +371,10 @@ export async function montarDados(semana: Semana, anterior: DadosRelatorio | nul
       diasVendaAtivacao: tempoMedioVendaAtivacao(ativadas),
       aguardandoSemana: itensAguardando.filter((i) => entre(i.c.data_venda, semana.inicio, semana.fim)).length,
       paradasMais7Dias: itensAguardando.filter((i) => i.c.data_venda >= recentes && i.idade > ALERTA_ATIVACAO_DIAS).length,
-      antigasAguardando: itensAguardando.filter((i) => i.c.data_venda < semana.inicio).length,
+      antigasAguardando: itensAguardando.filter((i) => i.c.data_venda < semana.inicio && i.c.data_venda >= inicioAntigas).length,
+      medianaDias,
+      ate7Dias: diasAtivacao.filter((x) => x.dias <= 7).length,
+      casosLongos: diasAtivacao.filter((x) => x.dias > 30).sort((a, b) => b.dias - a.dias),
     },
     base: {
       ativos,
@@ -368,15 +387,6 @@ export async function montarDados(semana: Semana, anterior: DadosRelatorio | nul
       faltam: META_ATIVOS.meta - ativos,
       ativosAnterior: anterior?.base.ativos ?? null,
       porPracaAnterior: anterior?.base.porPraca ?? null,
-    },
-    debito: {
-      clientes: fila.length,
-      emRisco: fila.reduce((t, l) => t + l.valor, 0),
-      emAberto: fila.reduce((t, l) => t + l.valorAberto, 0),
-      boletos: fila.reduce((t, l) => t + l.boletos, 0),
-      contatados7d,
-      faixas,
-      anterior: anterior ? { clientes: anterior.debito.clientes, emRisco: anterior.debito.emRisco, faixas: anterior.debito.faixas } : null,
     },
     refidelizacao,
     conferir,

@@ -5,7 +5,8 @@ import { exigirPerfil } from "@/lib/auth";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { gerarRelatorio, reescreverTextos } from "@/lib/relatorio-semanal/gerar";
 import { semanaDe } from "@/lib/relatorio-semanal/periodo";
-import { salvarConfigEnvio } from "@/lib/relatorio-semanal/config";
+import { salvarConfigEnvio, salvarParametros } from "@/lib/relatorio-semanal/config";
+import { conferirParametros, normalizarParametros, type Parametros } from "@/lib/relatorio-semanal/parametros";
 import { MAX_DESTINATARIOS, lerDestinatarios } from "@/lib/relatorio-semanal/email";
 
 /** quem gera, lê e preenche o relatório da diretoria */
@@ -61,6 +62,23 @@ export async function salvarEnvioRelatorio(entrada: { para: string; saudacao: st
       { para: validos, saudacao: String(entrada.saudacao ?? "").trim().slice(0, 40), automatico: Boolean(entrada.automatico) },
       usuario.id
     );
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : String(e) };
+  }
+  revalidatePath("/relatorios");
+  return { ok: true };
+}
+
+/** a régua dos status do placar (vale para os relatórios gerados daqui em diante) */
+export async function salvarParametrosRelatorio(entrada: Parametros): Promise<{ erro?: string; ok?: boolean }> {
+  const usuario = await exigirPerfil([...PERFIS]);
+  const bruto = Object.fromEntries(Object.entries(entrada ?? {}).map(([k, v]) => [k, Number(v)])) as Parametros;
+  if (Object.values(bruto).some((v) => !Number.isFinite(v) || v <= 0 || v > 1)) return { erro: "Use percentuais de 1 a 100." };
+  const erro = conferirParametros(bruto);
+  if (erro) return { erro };
+  const p = normalizarParametros(bruto);
+  try {
+    await salvarParametros(p, usuario.id);
   } catch (e) {
     return { erro: e instanceof Error ? e.message : String(e) };
   }

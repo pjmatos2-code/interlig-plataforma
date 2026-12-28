@@ -2,6 +2,7 @@ import "server-only";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { montarDados } from "./dados";
 import { montarPlacar } from "./placar";
+import { lerParametros } from "./config";
 import { escreverTextos } from "./textos";
 import { semanaAnterior, type Semana } from "./periodo";
 import type { DadosRelatorio, TextosRelatorio } from "./tipos";
@@ -67,8 +68,8 @@ export async function gerarRelatorio(semana: Semana, usuarioId: string | null): 
   const anterior = await relatorioAnterior(semana);
   // só compara com um relatório de no máximo 2 semanas antes
   const comparavel = anterior && anterior.semana_inicio >= semanaAnterior(semanaAnterior(semana)).inicio ? anterior : null;
-  const semPlacar = await montarDados(semana, comparavel?.dados ?? null);
-  const dados: DadosRelatorio = { ...semPlacar, placar: montarPlacar(semPlacar) };
+  const [semPlacar, parametros] = await Promise.all([montarDados(semana, comparavel?.dados ?? null), lerParametros()]);
+  const dados: DadosRelatorio = { ...semPlacar, placar: montarPlacar(semPlacar, parametros), parametros };
   const { data, error } = await admin
     .from("relatorios_semanais")
     .upsert(

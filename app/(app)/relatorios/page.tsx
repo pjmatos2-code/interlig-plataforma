@@ -6,9 +6,9 @@ import { CabecalhoPagina } from "@/components/layout/cabecalho-pagina";
 import { contagemStatus } from "@/lib/relatorio-semanal/placar";
 import { hojeSantarem, rotuloSemana, somarDias, ultimaSemanaCompleta } from "@/lib/relatorio-semanal/periodo";
 import type { ItemPlacar } from "@/lib/relatorio-semanal/tipos";
-import { lerConfigEnvio } from "@/lib/relatorio-semanal/config";
+import { lerConfigEnvio, lerParametros } from "@/lib/relatorio-semanal/config";
 import { lerConfigEmail } from "@/lib/email/enviar";
-import { ConfigEnvio, EnviarRelatorio, GerarRelatorio, ReescreverTextos } from "./painel";
+import { ConfigEnvio, ConfigParametros, EnviarRelatorio, GerarRelatorio, ReescreverTextos } from "./painel";
 
 export const dynamic = "force-dynamic";
 // ler o banco e escrever os textos leva de 1 a 3 minutos
@@ -22,7 +22,7 @@ export const maxDuration = 300;
 export default async function RelatoriosPage() {
   const usuario = await exigirPerfil(["gestor", "direcao"]);
   const admin = criarClienteAdmin();
-  const [{ data }, cfgEnvio, cfgEmail] = await Promise.all([
+  const [{ data }, cfgEnvio, cfgEmail, parametros] = await Promise.all([
     admin
       .from("relatorios_semanais")
       .select("id, semana_inicio, semana_fim, gerado_em, textos_erro, placar:dados->placar")
@@ -30,6 +30,7 @@ export default async function RelatoriosPage() {
       .limit(30),
     lerConfigEnvio(),
     lerConfigEmail(),
+    lerParametros(),
   ]);
   const relatorios = (data ?? []) as { id: string; semana_inicio: string; semana_fim: string; gerado_em: string; textos_erro: string | null; placar: ItemPlacar[] | null }[];
   // o último envio de cada relatório
@@ -56,7 +57,7 @@ export default async function RelatoriosPage() {
     <>
       <CabecalhoPagina
         titulo="Relatório da diretoria"
-        descricao="O Relatório Comercial Semanal no formato da diretoria: placar dos dez indicadores, vendas, esteira, base, retenção, insights e as perguntas da reunião de segunda. Os números saem do banco, com a mesma conta das telas; os textos são escritos pelo Claude a partir deles."
+        descricao="O Relatório Comercial Semanal no formato da diretoria: placar da semana, vendas, esteira, base, insights e as perguntas da reunião de segunda. Os números saem do banco, com a mesma conta das telas; os textos são escritos pelo Claude a partir deles."
       />
 
       <section className="mb-6 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
@@ -91,6 +92,15 @@ export default async function RelatoriosPage() {
         <ConfigEnvio inicial={{ para: cfgEnvio.para.join(", "), saudacao: cfgEnvio.saudacao, automatico: cfgEnvio.automatico }} />
       </section>
 
+      <section className="mb-6 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+        <h2 className="text-base font-semibold">Parâmetros do relatório</h2>
+        <p className="mb-3 text-sm text-muted-foreground">
+          A régua de cada status do placar. Vale para os relatórios gerados depois de salvar; os já gerados mantêm a régua
+          da semana deles.
+        </p>
+        <ConfigParametros inicial={parametros} />
+      </section>
+
       <section className="rounded-xl border bg-card shadow-sm">
         <h2 className="border-b px-4 py-3 text-base font-semibold sm:px-5">Relatórios gerados</h2>
         {relatorios.length === 0 ? (
@@ -106,7 +116,7 @@ export default async function RelatoriosPage() {
                     <p className="font-medium">Semana de {rotuloSemana({ inicio: r.semana_inicio, fim: r.semana_fim })}</p>
                     <p className="text-xs text-muted-foreground">
                       Gerado em {new Date(r.gerado_em).toLocaleString("pt-BR", { timeZone: "America/Santarem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
-                      {c && ` · ${c.critico} críticos, ${c.atencao} em atenção, ${c.ok} ok${c.sem_meta ? `, ${c.sem_meta} sem meta` : ""}`}
+                      {c && ` · ${c.critico} críticos, ${c.atencao} em atenção, ${c.ok} ok${c.sem_meta ? `, ${c.sem_meta} sem meta` : ""}${c.implantacao ? `, ${c.implantacao} em implantação` : ""}`}
                     </p>
                     {r.textos_erro && <p className="text-xs text-farol-vermelho">Textos não escritos: {r.textos_erro}</p>}
                     {envio && (

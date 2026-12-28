@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Mail, RefreshCw } from "lucide-react";
-import { gerarRelatorioAgora, reescreverTextosAgora, salvarEnvioRelatorio } from "./acoes";
+import { gerarRelatorioAgora, reescreverTextosAgora, salvarEnvioRelatorio, salvarParametrosRelatorio } from "./acoes";
+import { GRUPOS_PARAMETROS, PARAMETROS_PADRAO, conferirParametros, type Parametros } from "@/lib/relatorio-semanal/parametros";
 
 export function GerarRelatorio({ semanas }: { semanas: { inicio: string; rotulo: string; existe: boolean }[] }) {
   const [semana, setSemana] = useState(semanas[0]?.inicio ?? "");
@@ -190,6 +191,82 @@ export function EnviarRelatorio({ id, paraPadrao, pronto }: { id: string; paraPa
       )}
       {msg?.erro && <p className="text-xs text-farol-vermelho">{msg.erro}</p>}
       {msg?.ok && <p className="text-xs text-farol-verde">{msg.ok}</p>}
+    </div>
+  );
+}
+
+/** Parâmetros do relatório (22/12/2026): a régua de cada status, em % */
+export function ConfigParametros({ inicial }: { inicial: Parametros }) {
+  const emPct = (p: Parametros) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(Math.round(v * 100))])) as Record<keyof Parametros, string>;
+  const [valores, setValores] = useState(emPct(inicial));
+  const [pendente, iniciar] = useTransition();
+  const [msg, setMsg] = useState<{ erro?: string; ok?: string } | null>(null);
+  const comoFracao = (): Parametros =>
+    Object.fromEntries(Object.entries(valores).map(([k, v]) => [k, Number(String(v).replace(",", ".")) / 100])) as Parametros;
+  const salvar = () =>
+    iniciar(async () => {
+      setMsg(null);
+      const p = comoFracao();
+      const invalido = Object.values(p).some((v) => !Number.isFinite(v) || v <= 0 || v > 1);
+      if (invalido) return setMsg({ erro: "Use percentuais de 1 a 100." });
+      const erro = conferirParametros(p);
+      if (erro) return setMsg({ erro });
+      const r = await salvarParametrosRelatorio(p);
+      setMsg(r.erro ? { erro: r.erro } : { ok: "Parâmetros salvos. Valem para os próximos relatórios gerados." });
+    });
+  // função, não componente: um componente criado a cada render perde o foco do campo
+  const campoPct = (chave: keyof Parametros, rotulo: string) => (
+    <label key={chave} className="grid gap-1 text-xs font-medium text-muted-foreground">
+      {rotulo}
+      <span className="relative">
+        <input
+          className={`${campo} pr-8 text-foreground`}
+          type="text"
+          inputMode="decimal"
+          value={valores[chave]}
+          onChange={(e) => setValores((v) => ({ ...v, [chave]: e.target.value }))}
+          aria-label={rotulo}
+        />
+        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">%</span>
+      </span>
+    </label>
+  );
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {GRUPOS_PARAMETROS.map((g) => (
+          <div key={g.titulo} className="flex flex-col gap-2 rounded-md border p-3">
+            <div>
+              <p className="text-sm font-semibold">{g.titulo}</p>
+              <p className="text-xs text-muted-foreground">{g.ajuda}</p>
+            </div>
+            <div className="mt-auto grid grid-cols-2 gap-2">
+              {g.ok ? campoPct(g.ok, "Ok a partir de") : <span className="self-end pb-2.5 text-xs text-muted-foreground">Ok com 100%</span>}
+              {campoPct(g.atencao, "Atenção a partir de")}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={salvar}
+          disabled={pendente}
+          className="inline-flex h-10 items-center justify-center rounded-md bg-interlig-azul px-4 text-sm font-semibold text-white hover:bg-interlig-azul/90 disabled:opacity-60"
+        >
+          {pendente ? "Salvando…" : "Salvar parâmetros"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setValores(emPct(PARAMETROS_PADRAO))}
+          disabled={pendente}
+          className="h-10 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted"
+        >
+          Voltar ao padrão
+        </button>
+        {msg?.erro && <p className="text-sm text-farol-vermelho">{msg.erro}</p>}
+        {msg?.ok && <p className="text-sm text-farol-verde">{msg.ok}</p>}
+      </div>
     </div>
   );
 }

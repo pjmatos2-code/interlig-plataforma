@@ -1,5 +1,5 @@
 import type { DadosRelatorio, ItemPlacar, Reuniao, TextosRelatorio } from "@/lib/relatorio-semanal/tipos";
-import { LIMITES, ROTULO_STATUS, contagemStatus } from "@/lib/relatorio-semanal/placar";
+import { LIMITES, ROTULO_STATUS, contagemStatus, fracaoNoPrazo } from "@/lib/relatorio-semanal/placar";
 import { dataBr, diaMes, rotuloSemana } from "@/lib/relatorio-semanal/periodo";
 import { dec1, lista, num, pct, plural, reais, reais2, reaisMil, sinal, variacao } from "@/lib/relatorio-semanal/formato";
 import { CampoReuniao, PerguntasReuniao } from "./reuniao";
@@ -11,13 +11,15 @@ import { PerguntasPdf } from "./perguntas-pdf";
  * números e os textos já congelados no relatório gerado.
  */
 
-const CLASSE_PILL = { ok: "ok", atencao: "warn", critico: "bad", sem_meta: "none" } as const;
+const CLASSE_PILL = { ok: "ok", atencao: "warn", critico: "bad", sem_meta: "none", implantacao: "none" } as const;
 
 const NAO_ENTREGA = [
   "Reativações da semana: a variação da base mostra ativações e cancelamentos, mas ainda não separa quem voltou depois de suspenso.",
   "Inadimplência da safra: dos clientes vendidos nos últimos 90 dias, quantos já atrasaram boleto.",
-  "Funil por canal com custo por venda: depende de preencher a origem e do custo de cada campanha.",
+  "Funil por canal com custo por venda: depende da origem da venda registrada no CRM (em implantação) e do custo de cada campanha.",
 ];
+
+const EXTENSO = ["Nenhum", "Um", "Dois", "Três", "Quatro", "Cinco", "Seis", "Sete", "Oito", "Nove", "Dez"];
 
 function Pill({ status }: { status: ItemPlacar["status"] }) {
   return <span className={`pill ${CLASSE_PILL[status]}`}>{ROTULO_STATUS[status]}</span>;
@@ -119,13 +121,16 @@ export function RelatorioSemanal({
   const altura = 150;
   const vendedores = [...v.porVendedor].sort((a, b) => b.vendasSemana - a.vendasSemana || b.vendasMes - a.vendasMes);
   const maxVendSemana = Math.max(1, ...vendedores.map((x) => x.vendasSemana));
-  const pendentes48 = d.assinatura.pendentesSemana.filter((p) => p.idadeDias >= 2).sort((a, b) => b.idadeDias - a.idadeDias);
+  // desde 22/12/2026 o prazo é "mais de 2 dias" (o mesmo do % em até 48h); os relatórios antigos usavam 2 ou mais
+  const novo = d.assinatura.semana != null;
+  const limiar48 = novo ? 3 : 2;
+  const pendentes48 = d.assinatura.pendentesSemana.filter((p) => p.idadeDias >= limiar48).sort((a, b) => b.idadeDias - a.idadeDias);
   const pendPorVend = new Map<string, { total: number; acima: number }>();
   for (const p of d.assinatura.pendentesSemana) {
     const k = p.vendedor ?? "Sem vendedor atribuído";
     const r = pendPorVend.get(k) ?? { total: 0, acima: 0 };
     r.total++;
-    if (p.idadeDias >= 2) r.acima++;
+    if (p.idadeDias >= limiar48) r.acima++;
     pendPorVend.set(k, r);
   }
   const b = d.base;
@@ -133,7 +138,17 @@ export function RelatorioSemanal({
   const mesesRestantes = Math.max(1, Math.round(b.diasRestantes / 30.4));
   const varBase = b.ativosAnterior != null ? b.ativos - b.ativosAnterior : null;
   const f = d.debito;
-  const maxFaixa = Math.max(1, ...f.faixas.map((x) => x.valor));
+  const maxFaixa = f ? Math.max(1, ...f.faixas.map((x) => x.valor)) : 1;
+  const comercial = d.placar.filter((p) => p.grupo === "comercial");
+  const outras = d.placar.filter((p) => p.grupo === "outras");
+  const prm = d.parametros;
+  const cobrancas = t
+    ? ([
+        ["base", "Crescimento líquido da base", t.cobranca.base],
+        ["esteira", "Esteira de ativação", t.cobranca.esteira],
+        ...(t.cobranca.retencao && f ? ([["retencao", "Retenção (fila de débito)", t.cobranca.retencao]] as const) : []),
+      ] as const)
+    : [];
 
   return (
     <div className={impressao ? "rcs pdf" : "rcs"} data-theme={impressao ? "light" : undefined}>
@@ -175,8 +190,8 @@ export function RelatorioSemanal({
             <div className="sec-head">
               <h2>Placar da semana</h2>
               <p>
-                Dez indicadores para cobrar o diretor comercial. Os sete primeiros o comercial controla. Os três últimos
-                dependem de outras áreas, mas é ele quem leva o problema.
+                {EXTENSO[d.placar.length] ?? num(d.placar.length)} indicadores para cobrar o diretor comercial. Os {(EXTENSO[comercial.length] ?? num(comercial.length)).toLowerCase()} primeiros o
+                comercial controla. Os {(EXTENSO[outras.length] ?? num(outras.length)).toLowerCase()} últimos dependem de outras áreas, mas é ele quem leva o problema.
               </p>
             </div>
             <div className="verdict">
@@ -186,16 +201,17 @@ export function RelatorioSemanal({
                 {contagem.atencao > 0 && <span className="pill warn">{num(contagem.atencao)} em atenção</span>}
                 {contagem.ok > 0 && <span className="pill ok">{num(contagem.ok)} ok</span>}
                 {contagem.sem_meta > 0 && <span className="pill none">{plural(contagem.sem_meta, "sem meta definida", "sem meta definida")}</span>}
+                {contagem.implantacao > 0 && <span className="pill none">{num(contagem.implantacao)} em implantação</span>}
               </div>
             </div>
             <div className="group-title" style={{ marginTop: 22 }}>
               <h3>O que o comercial controla</h3>
             </div>
-            <TabelaPlacar itens={d.placar.filter((p) => p.grupo === "comercial")} />
+            <TabelaPlacar itens={comercial} />
             <div className="group-title">
               <h3>O que depende de outras áreas</h3>
             </div>
-            <TabelaPlacar itens={d.placar.filter((p) => p.grupo === "outras")} />
+            <TabelaPlacar itens={outras} />
           </section>
 
           {/* ---------------- vendas */}
@@ -395,7 +411,35 @@ export function RelatorioSemanal({
               <h2>Qualidade da venda e esteira</h2>
               <p>Venda boa assina rápido, instala rápido e paga. Aqui aparece onde a venda trava. Números das vendas da semana, de {semanaTxt}.</p>
             </div>
-            <div className="stats">
+            {novo ? (
+              <div className="stats">
+                <div className="stat">
+                  <b>{d.assinatura.semana ? pct(fracaoNoPrazo(d.assinatura.semana)) : "—"}</b>
+                  <span>
+                    das vendas assinadas em até 48h
+                    {d.assinatura.semana ? ` (${num(d.assinatura.semana.foraDoPrazo)} passaram do prazo; ${num(d.assinatura.semana.aguardando)} ainda dentro dele)` : ""}
+                  </span>
+                </div>
+                <div className="stat">
+                  <b>{d.esteira.ativacoesSemana ? pct((d.esteira.ate7Dias ?? 0) / d.esteira.ativacoesSemana) : "—"}</b>
+                  <span>das ativações em até 7 dias da venda ({num(d.esteira.ate7Dias ?? 0)} de {num(d.esteira.ativacoesSemana)})</span>
+                </div>
+                <div className="stat">
+                  <b>{d.esteira.medianaDias != null ? plural(d.esteira.medianaDias, "dia", "dias") : "—"}</b>
+                  <span>
+                    da venda à ativação para metade dos clientes
+                    {d.esteira.casosLongos?.length ? ` · ${plural(d.esteira.casosLongos.length, "caso acima", "casos acima")} de 30 dias fora da conta do dia a dia` : ""}
+                  </span>
+                </div>
+                <div className="stat">
+                  <b>{num(d.esteira.aguardandoSemana)}</b>
+                  <span>
+                    vendas da semana aguardando instalação; {d.esteira.paradasMais7Dias ? `${num(d.esteira.paradasMais7Dias)} dos últimos 60 dias há mais de 7 dias` : "nenhuma dos últimos 60 dias há mais de 7 dias"}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="stats">
               <div className="stat">
                 <b>{d.esteira.diasVendaAtivacao != null ? `${dec1(d.esteira.diasVendaAtivacao)} ${d.esteira.diasVendaAtivacao < 2 ? "dia" : "dias"}` : "—"}</b>
                 <span>da venda à ativação ({plural(d.esteira.ativacoesSemana, "ativação", "ativações")} na semana)</span>
@@ -413,9 +457,10 @@ export function RelatorioSemanal({
                 <span>de vendas antigas: aguardando instalação e sem assinar</span>
               </div>
             </div>
+            )}
             <div className="grid2" style={{ marginTop: 20 }}>
               <div>
-                <h3 style={{ marginBottom: 10 }}>Assinaturas pendentes há 48h ou mais</h3>
+                <h3 style={{ marginBottom: 10 }}>{novo ? "Sem assinatura há mais de 48h" : "Assinaturas pendentes há 48h ou mais"}</h3>
                 <div className="tscroll">
                   <table style={{ minWidth: 0 }}>
                     <thead>
@@ -436,7 +481,7 @@ export function RelatorioSemanal({
                         ))
                       ) : (
                         <tr className="zero">
-                          <td colSpan={3}>Nenhuma venda da semana parada há 48h ou mais.</td>
+                          <td colSpan={3}>{novo ? "Nenhuma venda da semana sem assinatura há mais de 48h." : "Nenhuma venda da semana parada há 48h ou mais."}</td>
                         </tr>
                       )}
                     </tbody>
@@ -451,7 +496,7 @@ export function RelatorioSemanal({
                       <tr>
                         <th>Vendedor</th>
                         <th className="num">Pendentes</th>
-                        <th className="num">Há 48h ou mais</th>
+                        <th className="num">{novo ? "Há mais de 48h" : "Há 48h ou mais"}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -472,7 +517,7 @@ export function RelatorioSemanal({
                       <tr>
                         <td>Total</td>
                         <td className="num">{num(d.assinatura.pendentesSemana.length)}</td>
-                        <td className="num">{num(d.assinatura.acima48hSemana)}</td>
+                        <td className="num">{num(pendentes48.length)}</td>
                       </tr>
                     </tfoot>
                   </table>
@@ -524,12 +569,10 @@ export function RelatorioSemanal({
               </div>
               <div>
                 <dt>
-                  Entradas e saídas na semana
-                  <small>ativações menos cancelamentos registrados de {semanaTxt}</small>
+                  Crescimento líquido da semana
+                  <small>{plural(d.esteira.ativacoesSemana, "ativação", "ativações")} menos {plural(d.esteira.cancelamentosSemana, "cancelamento", "cancelamentos")} de {semanaTxt}</small>
                 </dt>
-                <dd>
-                  {sinal(d.esteira.ativacoesSemana)} / −{num(d.esteira.cancelamentosSemana)}
-                </dd>
+                <dd>{sinal(d.esteira.ativacoesSemana - d.esteira.cancelamentosSemana)}</dd>
               </div>
               {varBase != null && (
                 <div>
@@ -570,7 +613,8 @@ export function RelatorioSemanal({
             </p>
           </section>
 
-          {/* ---------------- retenção */}
+          {/* ---------------- retenção: só nos relatórios até 21/12/2026 */}
+          {f && (
           <section id="retencao">
             <div className="sec-head">
               <h2>Retenção: fila de débito</h2>
@@ -635,6 +679,7 @@ export function RelatorioSemanal({
               </div>
             </div>
           </section>
+          )}
 
           {/* ---------------- insights */}
           <section id="insights">
@@ -690,16 +735,13 @@ export function RelatorioSemanal({
           {t && (
             <section id="cobranca">
               <div className="sec-head">
-                <h2>Quem cobrar: base líquida, esteira e retenção</h2>
-                <p>Esses três itens não são só do comercial. O diretor comercial leva o problema, mas cada um tem alguém que entrega.</p>
+                <h2>{cobrancas.length > 2 ? "Quem cobrar: base líquida, esteira e retenção" : "Quem cobrar: base líquida e esteira"}</h2>
+                <p>
+                  {cobrancas.length > 2 ? "Esses três itens" : "Esses dois itens"} não são só do comercial. O diretor comercial leva o problema, mas cada um tem
+                  alguém que entrega.
+                </p>
               </div>
-              {(
-                [
-                  ["base", "Crescimento líquido da base", t.cobranca.base],
-                  ["esteira", "Esteira de ativação", t.cobranca.esteira],
-                  ["retencao", "Retenção (fila de débito)", t.cobranca.retencao],
-                ] as const
-              ).map(([chave, titulo, c]) => (
+              {cobrancas.map(([chave, titulo, c]) => (
                 <div key={chave} className="owner">
                   <div className="owner-top">
                     <h3>{titulo}</h3>
@@ -775,14 +817,23 @@ export function RelatorioSemanal({
           <div className="foot">
             <span>
               Fonte: plataforma Interlig · Inteligência Comercial (dados do SGP), com a mesma conta das telas Dashboard,
-              Vendedoras, Esteira, Prevenção de cancelamento e Refidelização. Lido em {lidoEm}. Vendas novas sem rede neutra.
+              Vendedoras, Esteira{f ? ", Prevenção de cancelamento" : ""} e Refidelização. Lido em {lidoEm}. Vendas novas sem rede neutra.
             </span>
-            <span>
-              Status: mês fechado fica ok com 100% da meta e em atenção a partir de {pct(LIMITES.mesAtencao)}; semana e mês
-              aberto, no ritmo da meta (atenção a partir de {pct(LIMITES.ritmoAtencao)} dele); consulta de crédito ok até{" "}
-              {pct(LIMITES.consultaOk)} sem consulta; origem ok a partir de {pct(LIMITES.origemOk)} preenchida; fila ok com{" "}
-              {pct(LIMITES.filaOk)} contatada em 7 dias.
-            </span>
+            {prm ? (
+              <span>
+                Status: vendas do mês e da semana contra o ritmo para fechar a meta do mês (atenção a partir de {pct(prm.ritmoAtencao)}); mês fechado em
+                atenção a partir de {pct(prm.mesAtencao)} da meta; consulta de crédito ok a partir de {pct(prm.consultaOk)} das vendas (atenção de{" "}
+                {pct(prm.consultaAtencao)}); assinatura em até 48h ok a partir de {pct(prm.assinaturaOk)} (atenção de {pct(prm.assinaturaAtencao)});
+                ativação em até 7 dias ok a partir de {pct(prm.esteiraOk)} (atenção de {pct(prm.esteiraAtencao)}); crescimento líquido = ativações menos
+                cancelamentos da semana. Régua definida em Parâmetros do relatório.
+              </span>
+            ) : (
+              <span>
+                Status: mês fechado fica ok com 100% da meta e em atenção a partir de {pct(LIMITES.mesAtencao)}; semana e mês aberto, no ritmo da meta
+                (atenção a partir de {pct(LIMITES.ritmoAtencao)} dele); consulta de crédito ok até 2% sem consulta; origem ok a partir de 95% preenchida;
+                fila ok com 90% contatada em 7 dias.
+              </span>
+            )}
             <span>Valores marcados com ≈ ou “estimativa” são contas feitas a partir dos números da plataforma. Textos escritos pelo Claude a partir desses números.</span>
           </div>
         </div>
