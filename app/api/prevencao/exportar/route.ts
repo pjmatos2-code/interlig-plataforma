@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { comoAtendimento, exigirUsuario } from "@/lib/auth";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
-import { FORA_DA_BASE, filaDebito, filaInsatisfacao, pedidosCancelamento, ROTULO_RESULTADO, type UltimoContato } from "@/lib/prevencao/dados";
+import { FORA_DA_BASE, filaInsatisfacao, pedidosCancelamento, ROTULO_RESULTADO, type UltimoContato } from "@/lib/prevencao/dados";
 import { cancelamentosPeriodo, indicadoresPorContrato } from "@/lib/prevencao/exportar";
 
 export const dynamic = "force-dynamic";
@@ -80,18 +80,16 @@ export async function GET(req: Request) {
   const filtra = <T extends { pop: string | null; corporativo: boolean }>(l: T[]) =>
     l.filter((x) => (!unidade || x.pop === unidade) && (!corporativo || x.corporativo));
 
-  const [debito, insatisfacao, pedidosBrutos, cancelBrutos] = await Promise.all([
-    filaDebito(),
+  // fila de débito fora da planilha desde 29/12/2026: cobrança é do financeiro (Santarém)
+  const [insatisfacao, pedidosBrutos, cancelBrutos] = await Promise.all([
     filaInsatisfacao(),
     pedidosCancelamento(`${deMes}-01`, `${ateMes}-01`),
     cancelamentosPeriodo(`${deMes}-01`, fimPeriodo),
   ]);
-  const fila = filtra(debito);
   const insat = filtra(insatisfacao);
   const pedidos = filtra(pedidosBrutos);
   const cancelados = filtra(cancelBrutos).filter((c) => !FORA_DA_BASE.test(`${c.cliente} ${c.plano ?? ""}`));
   const ind = await indicadoresPorContrato([
-    ...fila.map((x) => x.sgpContratoId),
     ...insat.map((x) => x.sgpContratoId),
     ...pedidos.map((x) => x.sgpContratoId),
     ...cancelados.map((x) => x.sgpContratoId),
@@ -105,8 +103,6 @@ export async function GET(req: Request) {
   // ---------------- Resumo
   const nomeMes = (m: string) => `${["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(m.slice(5, 7)) - 1]}/${m.slice(0, 4)}`;
   const periodo = deMes === ateMes ? nomeMes(deMes) : `${nomeMes(deMes)} a ${nomeMes(ateMes)}`;
-  const faixa = (de: number, ate: number) => fila.filter((x) => x.diasAtraso >= de && x.diasAtraso <= ate);
-  const semContato = (c: UltimoContato | null) => !c || Date.now() - Date.parse(c.em) > 7 * 86_400_000;
   const passaram = pedidos.filter((p) => p.passouRetencao).length;
   const motivosVol = new Map<string, number>();
   for (const c of cancelados.filter((x) => x.situacaoAnterior === "Ativo")) {
@@ -130,17 +126,6 @@ export async function GET(req: Request) {
       linha.getCell(2).font = { bold: true };
     }
   };
-  bloco("Débito — boleto vencido há mais de 15 dias (hoje)", [
-    ["Clientes na fila", fila.length],
-    ["Mensalidade em risco (R$/mês)", fila.reduce((s, x) => s + x.valor, 0), MOEDA],
-    ["Boletos vencidos", fila.reduce((s, x) => s + x.boletos, 0)],
-    ["Valor em aberto", fila.reduce((s, x) => s + x.valorAberto, 0), MOEDA],
-    ["Sem contato nos últimos 7 dias", fila.filter((x) => semContato(x.contato)).length],
-    ["Atraso de 16 a 30 dias", faixa(16, 30).length],
-    ["Atraso de 31 a 60 dias", faixa(31, 60).length],
-    ["Atraso de 61 a 90 dias", faixa(61, 90).length],
-    ["Atraso acima de 90 dias", faixa(91, 99_999).length],
-  ]);
   bloco(`Pedidos de cancelamento — ${periodo}`, [
     ["Pedidos de cancelamento", pedidos.length],
     ["Passaram pela retenção", passaram],
@@ -160,7 +145,7 @@ export async function GET(req: Request) {
     ...[...motivosVol].sort((a, b) => b[1] - a[1]).map(([k, v]) => [`   Motivo (voluntários): ${k}`, v] as [string, number]),
   ]);
 
-  // ---------------- Débito
+  // ---------------- Colunas comuns
   const colCliente: Coluna[] = [
     { titulo: "ID contrato (SGP)", chave: "contrato", largura: 12 },
     { titulo: "ID cliente (SGP)", chave: "clienteId", largura: 12 },
@@ -200,37 +185,6 @@ export async function GET(req: Request) {
     const k = contato(c);
     return { contato: k.resultado, contatoEm: k.em, contatoPor: k.por, contatoObs: k.obs };
   };
-
-  aba(
-    wb,
-    "Débito",
-    [
-      ...colCliente,
-      { titulo: "Situação", chave: "situacao", largura: 11 },
-      { titulo: "Boletos em atraso", chave: "boletos", largura: 10 },
-      { titulo: "Valor em aberto", chave: "aberto", largura: 13, formato: MOEDA },
-      { titulo: "Dias de atraso", chave: "dias", largura: 9 },
-      { titulo: "Vencimento mais antigo", chave: "venc", largura: 13, formato: "dd/mm/yyyy" },
-      { titulo: "Prometeu pagar pela URA em", chave: "promessa", largura: 14, formato: "dd/mm/yyyy" },
-      { titulo: "Chamados de suporte (90 dias)", chave: "sup", largura: 11 },
-      ...colIndicadores,
-      ...colContato,
-    ],
-    [...fila]
-      .sort((a, b) => b.valor - a.valor || b.diasAtraso - a.diasAtraso)
-      .map((x) => ({
-        ...baseCliente(x),
-        situacao: x.status === "suspenso" ? "Suspenso" : "Ativo",
-        boletos: x.boletos,
-        aberto: x.valorAberto,
-        dias: x.diasAtraso,
-        venc: dataIso(x.vencimentoAntigo),
-        promessa: dataIso(x.ultimaPromessa),
-        sup: x.suporte90d,
-        ...baseInd(x.sgpContratoId),
-        ...baseContato(x.contato),
-      }))
-  );
 
   // ---------------- Pedidos de cancelamento
   const SITUACAO_PEDIDO = { cancelado: "Cancelado", ficou: "Ficou", aguardando: "Aguardando (menos de 7 dias)" };

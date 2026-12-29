@@ -44,7 +44,7 @@ export function ExportarPlanilha({ unidade, corporativo, mesAtual }: { unidade: 
         <div className="absolute left-0 z-30 mt-2 w-[min(20rem,calc(100vw-2rem))] sm:left-auto sm:right-0 space-y-3 rounded-xl border bg-card p-4 shadow-lg">
           <p className="text-sm font-semibold">Planilha da prevenção (Excel)</p>
           <p className="text-xs text-muted-foreground">
-            Abas: Resumo, Débito, Pedidos de cancelamento, Insatisfação e Cancelamentos — com nome, IDs, telefone, pedidos
+            Abas: Resumo, Pedidos de cancelamento, Insatisfação e Cancelamentos — com nome, IDs, telefone, pedidos
             de cancelamento, boletos em atraso e motivo. Usa a unidade e o filtro de clientes da tela
             {unidade ? ` (${unidade}` : " (todas as unidades"}
             {corporativo ? ", só CNPJ e corporativos)" : ")"}.
@@ -61,7 +61,7 @@ export function ExportarPlanilha({ unidade, corporativo, mesAtual }: { unidade: 
                 <input type="month" value={ate} max={mesAtual} onChange={(e) => setAte(e.target.value)} className="mt-0.5 h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground" />
               </label>
             </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">Débito e insatisfação são sempre a situação de hoje.</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">Insatisfação é sempre a situação de hoje.</p>
           </div>
           <button
             type="button"
