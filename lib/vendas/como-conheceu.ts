@@ -1,13 +1,19 @@
 /**
- * "Como conheceu a Interlig" (29/12/2026, vale para vendas a partir de
- * 01/01/2027): texto livre que a agente preenche depois da assinatura. Não
- * bloqueia venda, não gera pendência e não entra na comissão.
+ * "Como conheceu a Interlig" (29/12/2026): texto livre que a agente preenche
+ * na venda. Não bloqueia venda, não gera pendência e não entra na comissão.
+ *
+ * Ajuste do Paulo no mesmo dia: o campo abre já nas vendas de 29/12/2026,
+ * para a equipe treinar, e antes da assinatura (a pergunta pode ser feita no
+ * atendimento). Os indicadores (Resultado e relatório da diretoria) contam a
+ * partir de 01/01/2027, sobre as vendas assinadas.
  */
-export const INICIO_COMO_CONHECEU = "2027-01-01";
+export const INICIO_COMO_CONHECEU = "2026-12-29";
+/** início da contagem nos indicadores */
+export const INICIO_INDICADOR_COMO_CONHECEU = "2027-01-01";
 
-/** a venda já pode receber o campo? (assinada e dentro da vigência) */
-export function pedeComoConheceu(c: { data_venda: string; data_assinatura: string | null }): boolean {
-  return c.data_venda >= INICIO_COMO_CONHECEU && c.data_assinatura !== null;
+/** a venda já pode receber o campo? */
+export function pedeComoConheceu(c: { data_venda: string }): boolean {
+  return c.data_venda >= INICIO_COMO_CONHECEU;
 }
 
 export function normalizarComoConheceu(texto: string): string | null {

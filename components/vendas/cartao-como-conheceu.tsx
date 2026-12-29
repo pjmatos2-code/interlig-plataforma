@@ -5,9 +5,9 @@ import { INICIO_COMO_CONHECEU } from "@/lib/vendas/como-conheceu";
 import { CampoComoConheceu } from "@/components/vendas/campo-como-conheceu";
 
 /**
- * Minhas vendas: vendas assinadas do período pedindo "Como conheceu a
- * Interlig" (desde 01/01/2027). As sem resposta aparecem primeiro. Inclui as
- * vendas lançadas direto no SGP, que não têm ticket no CRM.
+ * Minhas vendas: vendas do período pedindo "Como conheceu a Interlig" (desde
+ * 29/12/2026, assinadas ou não; canceladas ficam fora). As sem resposta
+ * aparecem primeiro. Inclui as vendas lançadas direto no SGP, sem ticket.
  */
 export async function CartaoComoConheceu({ vendedorId, de, ate }: { vendedorId: string; de: string; ate: string }) {
   const inicio = de > INICIO_COMO_CONHECEU ? de : INICIO_COMO_CONHECEU;
@@ -16,7 +16,7 @@ export async function CartaoComoConheceu({ vendedorId, de, ate }: { vendedorId: 
     .from("contratos")
     .select("id, sgp_contrato_id, data_venda, como_conheceu, clientes(nome)")
     .eq("vendedor_id", vendedorId)
-    .not("data_assinatura", "is", null)
+    .neq("status", "cancelado")
     .gte("data_venda", inicio)
     .lte("data_venda", ate)
     .order("data_venda", { ascending: false })
@@ -31,7 +31,7 @@ export async function CartaoComoConheceu({ vendedorId, de, ate }: { vendedorId: 
       <CardHeader className="pb-2">
         <CardTitle className="text-base">Como o cliente conheceu a Interlig</CardTitle>
         <p className="text-xs text-muted-foreground">
-          {faltam ? `${faltam} de ${vendas.length} vendas assinadas sem resposta.` : `Todas as ${vendas.length} vendas assinadas respondidas.`} Não trava a
+          {faltam ? `${faltam} de ${vendas.length} vendas sem resposta.` : `Todas as ${vendas.length} vendas respondidas.`} Não trava a
           venda nem a comissão: serve para saber de onde vêm os clientes.
         </p>
       </CardHeader>

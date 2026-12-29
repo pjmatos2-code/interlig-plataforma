@@ -67,12 +67,12 @@ export default async function TicketPage({ params }: { params: { id: string } })
   });
 
   const supabase = criarClienteServidor();
-  // "Como conheceu a Interlig" (desde 01/01/2027): abre depois da assinatura
+  // "Como conheceu a Interlig": vendas desde 29/12/2026, assinadas ou não
   const { data: vendaContrato } = t.contrato_id
     ? await supabase.from("contratos").select("id, data_venda, data_assinatura, como_conheceu").eq("id", t.contrato_id).maybeSingle()
     : { data: null };
   const comoConheceu =
-    vendaContrato && pedeComoConheceu(vendaContrato as { data_venda: string; data_assinatura: string | null })
+    vendaContrato && pedeComoConheceu(vendaContrato as { data_venda: string })
       ? { id: vendaContrato.id as string, valor: (vendaContrato.como_conheceu as string | null) ?? null }
       : null;
   const [{ data: planos }, { data: motivos }, { data: vendedoras }] = await Promise.all([
@@ -631,7 +631,7 @@ export default async function TicketPage({ params }: { params: { id: string } })
                 {t.desfecho === "convertido" ? (
                   <dl className="space-y-1.5 pt-1">
                     <p><span className="text-muted-foreground">Plano vendido:</span> {t.plano ?? "—"}</p>
-                    <p><span className="text-muted-foreground">Origem:</span> {t.origem_cadastro ? ROTULO_ORIGEM[t.origem_cadastro] : "—"}</p>
+                    <p><span className="text-muted-foreground" title="Origem de entrada escolhida no fechamento (ou o canal do cadastro no SGP, quando o ticket fechou sozinho). Não é o “Como conheceu a Interlig”">Canal de entrada:</span> {t.origem_cadastro ? ROTULO_ORIGEM[t.origem_cadastro] : "—"}</p>
                     <p>
                       <span className="text-muted-foreground">Contrato SGP:</span>{" "}
                       {t.contrato_id ? (

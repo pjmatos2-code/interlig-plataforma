@@ -51,10 +51,10 @@ describe("consulta de crédito obrigatória (vendas a partir de 01/01/2027)", ()
 });
 
 describe("Como conheceu a Interlig", () => {
-  it("abre só depois da assinatura, em vendas de 2027", () => {
-    expect(pedeComoConheceu({ data_venda: "2027-01-02", data_assinatura: "2027-01-02" })).toBe(true);
-    expect(pedeComoConheceu({ data_venda: "2027-01-02", data_assinatura: null })).toBe(false);
-    expect(pedeComoConheceu({ data_venda: "2026-12-30", data_assinatura: "2026-12-30" })).toBe(false);
+  it("abre nas vendas desde 29/12/2026, assinadas ou não", () => {
+    expect(pedeComoConheceu({ data_venda: "2027-01-02" })).toBe(true);
+    expect(pedeComoConheceu({ data_venda: "2026-12-29" })).toBe(true);
+    expect(pedeComoConheceu({ data_venda: "2026-12-28" })).toBe(false);
   });
   it("texto livre de 2 a 300 caracteres, espaços arrumados", () => {
     expect(normalizarComoConheceu("  indicação   da vizinha ")).toBe("indicação da vizinha");

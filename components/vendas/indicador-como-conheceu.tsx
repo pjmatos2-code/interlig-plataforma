@@ -1,6 +1,6 @@
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { INICIO_COMO_CONHECEU, preenchimentoPor, type LinhaPreenchimento } from "@/lib/vendas/como-conheceu";
+import { INICIO_INDICADOR_COMO_CONHECEU as INICIO_COMO_CONHECEU, preenchimentoPor, type LinhaPreenchimento } from "@/lib/vendas/como-conheceu";
 
 /**
  * Resultado: % das vendas assinadas com "Como conheceu a Interlig"

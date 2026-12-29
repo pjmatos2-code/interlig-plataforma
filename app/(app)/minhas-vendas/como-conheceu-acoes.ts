@@ -25,8 +25,7 @@ export async function salvarComoConheceu(contratoId: string, texto: string): Pro
   if (!c) return { erro: "Venda não encontrada." };
   const gestao = ["gestor", "supervisor"].includes(usuario.perfil);
   if (!gestao && (!usuario.vendedor_id || c.vendedor_id !== usuario.vendedor_id)) return { erro: "Essa venda não é sua." };
-  if (!pedeComoConheceu(c as { data_venda: string; data_assinatura: string | null }))
-    return { erro: "O campo abre depois da assinatura do contrato." };
+  if (!pedeComoConheceu(c as { data_venda: string })) return { erro: "O campo vale para vendas a partir de 29/12/2026." };
 
   const { error } = await admin
     .from("contratos")
