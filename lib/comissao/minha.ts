@@ -19,6 +19,7 @@ import { hojeIso, primeiroDiaDoMes, ultimoDiaDoMes, somarDias } from "@/lib/data
  */
 
 export type PendenteLiberacao = {
+  contratoId: string;
   sgpContratoId: string | null;
   sgpClienteId: string | null;
   cliente: string;
@@ -136,8 +137,9 @@ export async function minhaComissao(vendedorId: string): Promise<MinhaComissao> 
   if (!meta || !regra) return { ...vazio, metaMensal: meta };
 
   const contratos = (contratosBrutos ?? []) as unknown as ContratoM[];
-  const { avaliarLiberacao, liberacoesManuais } = await import("@/lib/comissao/liberacao");
+  const { anexarConsulta, avaliarLiberacao, liberacoesManuais } = await import("@/lib/comissao/liberacao");
   const aprovacoes = await liberacoesManuais(mes);
+  await anexarConsulta(contratos);
   // ---- débito por COORTE M-3 (adendo 28/08) ----
   const coorteDebito = await debitoPorCoorte(mes);
   const inadimplentes: InadimplenteDebito[] = (
@@ -178,6 +180,7 @@ export async function minhaComissao(vendedorId: string): Promise<MinhaComissao> 
     if (!estornada && !liberada && !(c as { desistencia_em?: string | null }).desistencia_em) {
       const p = veredito.pendencias;
       pendentes.push({
+        contratoId: c.id,
         sgpContratoId: c.sgp_contrato_id,
         sgpClienteId: c.clientes?.sgp_cliente_id ?? null,
         cliente: c.clientes?.nome ?? "—",

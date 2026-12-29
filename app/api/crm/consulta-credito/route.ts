@@ -3,6 +3,7 @@ import { exigirUsuario } from "@/lib/auth";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { extrairConsultCenter } from "@/lib/credito/consult-center";
 import { ehAgenteCrm, type Perfil } from "@/lib/tipos";
+import { ticketDoContrato } from "@/lib/crm/ticket-do-contrato";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -21,9 +22,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
 
   const form = await req.formData().catch(() => null);
-  const ticketId = String(form?.get("ticket_id") ?? "");
+  let ticketId = String(form?.get("ticket_id") ?? "");
+  // pela venda pendente da comissão (29/12/2026): vem o contrato, não o ticket
+  const contratoId = String(form?.get("contrato_id") ?? "");
   const arquivo = form?.get("arquivo");
-  if (!ticketId || !(arquivo instanceof File))
+  if ((!ticketId && !/^[0-9a-f-]{36}$/.test(contratoId)) || !(arquivo instanceof File))
     return NextResponse.json({ erro: "Envie o PDF da consulta." }, { status: 400 });
   if (arquivo.size > 10 * 1024 * 1024)
     return NextResponse.json({ erro: "PDF acima de 10MB." }, { status: 400 });
@@ -33,6 +36,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ erro: "O arquivo não é um PDF válido." }, { status: 400 });
 
   const admin = criarClienteAdmin();
+  if (!ticketId) {
+    const { data: ct } = await admin.from("contratos").select("vendedor_id").eq("id", contratoId).maybeSingle();
+    if (!ct) return NextResponse.json({ erro: "Contrato não encontrado." }, { status: 404 });
+    // agente só lança na própria venda; gestor e supervisor, em qualquer uma
+    if (!["gestor", "supervisor"].includes(usuario.perfil) && (!usuario.vendedor_id || ct.vendedor_id !== usuario.vendedor_id))
+      return NextResponse.json({ erro: "Essa venda não é sua." }, { status: 403 });
+    const r = await ticketDoContrato(contratoId);
+    if ("erro" in r) return NextResponse.json({ erro: r.erro }, { status: 500 });
+    ticketId = r.ticketId;
+  }
   const { data: t } = await admin
     .from("tickets")
     .select("id, cpf, vendedor_id")

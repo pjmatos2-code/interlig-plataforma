@@ -2,7 +2,7 @@ import "server-only";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { primeiroDiaDoMes, ultimoDiaDoMes, hojeIso } from "@/lib/datas";
 import { vendasDoPeriodo, type ContratoIndicador } from "@/lib/indicadores/regras";
-import { avaliarLiberacao, liberacoesManuais } from "@/lib/comissao/liberacao";
+import { anexarConsulta, avaliarLiberacao, liberacoesManuais } from "@/lib/comissao/liberacao";
 import { debitoPorCoorte } from "@/lib/comissao/debito";
 import { comissoesDoMes } from "@/lib/comissao/dados";
 import type { ResultadoComissao, DegrauComissao, GatilhoComissao } from "@/lib/indicadores/comissao";
@@ -112,7 +112,7 @@ export async function montarSnapshots(
       (v.pops as unknown as { nome: string } | null)?.nome ?? null,
     ])
   );
-  const contratos = (contratosBrutos ?? []) as unknown as ContratoS[];
+  const contratos = await anexarConsulta((contratosBrutos ?? []) as unknown as ContratoS[]);
   const fechadoEm = new Date().toISOString();
   const saida = new Map<string, SnapshotComissao>();
 

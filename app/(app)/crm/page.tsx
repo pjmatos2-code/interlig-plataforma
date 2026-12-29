@@ -351,7 +351,7 @@ export default async function CrmPage({
       supabase.from("vendedores").select("id, nome").eq("ativo", true).order("nome"),
       templateLinkSgp(),
       // filtro por motivo na exportação (30/11/2026): inclui os inativos, que ainda aparecem em tickets antigos
-      supabase.from("motivos_nao_conversao").select("id, nome").order("ordem"),
+      supabase.from("motivos_nao_conversao").select("id, nome, ativo").order("ordem"),
       // contato com o cliente só pelo SZ Chat (14/10/2026)
       criarClienteAdmin().from("integracoes_config").select("config").eq("sistema", "szchat").maybeSingle(),
       // conversão real e ranking do dia (15/12/2026)
@@ -648,6 +648,7 @@ export default async function CrmPage({
             <ExportarCsv
               vendedoras={vendedoras ?? []}
               motivos={motivosExport ?? []}
+              pops={pops ?? []}
               de={periodo.de}
               ate={periodo.ate}
               mostrarVendedora={!ehVend}

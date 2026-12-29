@@ -26,6 +26,9 @@ export type Parametros = {
   /** % das ativações da semana feitas em até 7 dias da venda */
   esteiraOk: number;
   esteiraAtencao: number;
+  /** % das vendas assinadas da semana com "Como conheceu a Interlig" preenchido (desde 01/01/2027) */
+  origemOk: number;
+  origemAtencao: number;
 };
 
 /**
@@ -41,6 +44,8 @@ export const PARAMETROS_PADRAO: Parametros = {
   assinaturaAtencao: 0.8,
   esteiraOk: 0.9,
   esteiraAtencao: 0.8,
+  origemOk: 0.9,
+  origemAtencao: 0.7,
 };
 
 export type GrupoParametro = {
@@ -66,6 +71,7 @@ export const GRUPOS_PARAMETROS: GrupoParametro[] = [
   },
   { titulo: "Consulta de crédito", ajuda: "Percentual das vendas da semana com a consulta registrada no CRM.", ok: "consultaOk", atencao: "consultaAtencao" },
   { titulo: "Assinatura em até 48h", ajuda: "Percentual das vendas da semana assinadas em até 48h da venda.", ok: "assinaturaOk", atencao: "assinaturaAtencao" },
+  { titulo: "Origem da venda", ajuda: "Percentual das vendas assinadas da semana com “Como conheceu a Interlig” preenchido pela agente.", ok: "origemOk", atencao: "origemAtencao" },
   { titulo: "Esteira de ativação", ajuda: "Percentual das ativações da semana feitas em até 7 dias da venda.", ok: "esteiraOk", atencao: "esteiraAtencao" },
 ];
 

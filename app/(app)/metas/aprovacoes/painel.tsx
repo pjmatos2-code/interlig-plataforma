@@ -8,6 +8,7 @@ import { formatarData, formatarMoeda } from "@/lib/format";
 import { aplicarLinkSgp } from "@/lib/sgp/links";
 import { Lock, Undo2, X } from "lucide-react";
 import type { Desfecho, FilaAprovacao, ItemAprovacao } from "@/lib/comissao/aprovacoes";
+import { LancarConsulta } from "@/components/comissao/lancar-consulta";
 import {
   aprovarVenda,
   revogarAprovacao,
@@ -232,6 +233,7 @@ function Linha({
               {p}
             </Badge>
           ))}
+          {secao !== "encerrada" && item.pendencias.includes("Consulta não lançada") && <LancarConsulta contratoId={item.contratoId} />}
           {secao === "pendente" && item.bloqueioAbsoluto && (
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title="Política: venda sem Termo e Fidelidade não comissiona">
               <Lock className="h-3 w-3" />

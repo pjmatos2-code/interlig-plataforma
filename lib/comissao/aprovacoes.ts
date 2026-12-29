@@ -2,7 +2,7 @@ import "server-only";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { hojeIso, primeiroDiaDoMes, ultimoDiaDoMes } from "@/lib/datas";
 import { vendasDoPeriodo, type ContratoIndicador } from "@/lib/indicadores/regras";
-import { avaliarLiberacao, liberacoesManuais, type Aprovacao } from "@/lib/comissao/liberacao";
+import { anexarConsulta, avaliarLiberacao, liberacoesManuais, type Aprovacao } from "@/lib/comissao/liberacao";
 
 /**
  * Fila de aprovação do fechamento (Admin → Metas e comissão → Aprovações).
@@ -103,7 +103,7 @@ export async function filaAprovacao(mesIso?: string): Promise<FilaAprovacao> {
     (vendedoras ?? []).find((v) => v.id === id)?.nome ?? "não atribuído";
 
   const contratos = (contratosBrutos ?? []) as unknown as ContratoA[];
-  const doMes = vendasDoPeriodo(contratos, mes, ateData) as ContratoA[];
+  const doMes = await anexarConsulta(vendasDoPeriodo(contratos, mes, ateData) as ContratoA[]);
 
   const pendentes: ItemAprovacao[] = [];
   const aprovados: ItemAprovacao[] = [];

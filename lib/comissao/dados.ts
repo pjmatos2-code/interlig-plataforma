@@ -117,6 +117,8 @@ export type ContratoApurado = {
   pendencias: string[];
   desistencia: boolean;
   aprovacao: { motivo: string; aprovadoPor: string | null } | null;
+  /** avisos que não travam, ex.: "Consulta dispensada: Cliente com CNPJ" (2027) */
+  etiquetas?: string[];
 };
 
 export type DetalheApuracao = {
@@ -197,7 +199,7 @@ export async function comissoesDoMes(
 
   // critério D5 (revisado 28/08) + aprovação manual do gestor (29/08):
   // regra única em lib/comissao/liberacao.ts
-  const { avaliarLiberacao, liberacoesManuais } = await import("@/lib/comissao/liberacao");
+  const { anexarConsulta, avaliarLiberacao, liberacoesManuais } = await import("@/lib/comissao/liberacao");
   const aprovacoes = await liberacoesManuais(mes);
   // débito por COORTE M-3 (adendo 28/08): a competência avalia só as vendas
   // de três meses atrás; status reavaliado até o fechamento.
@@ -205,7 +207,7 @@ export async function comissoesDoMes(
   const coorte = await debitoPorCoorte(mes);
   const debitoPorVendedora = coorte.porVendedora;
 
-  const contratos = (contratosBrutos ?? []) as unknown as ContratoC[];
+  const contratos = await anexarConsulta((contratosBrutos ?? []) as unknown as ContratoC[]);
 
   // Comissão de liderança conta por ATIVAÇÃO: um contrato vendido em julho e
   // ativado em agosto entra aqui, e por isso não cabe na consulta acima (que
@@ -326,7 +328,7 @@ export async function comissoesDoMes(
       const veredito =
         base === "proprias"
           ? avaliarLiberacao(c, aprovacoes.get(c.id) ?? null)
-          : { liberada: true, pendencias: [] as string[], bloqueioAbsoluto: false, aprovacaoManual: null };
+          : { liberada: true, pendencias: [] as string[], bloqueioAbsoluto: false, aprovacaoManual: null, etiquetas: [] as string[] };
       const { liberada } = veredito;
       apurados.push(
         apurado(
@@ -346,6 +348,7 @@ export async function comissoesDoMes(
             : null
         )
       );
+      if (veredito.etiquetas.length) apurados[apurados.length - 1].etiquetas = veredito.etiquetas;
 
       return {
         valor_mensalidade: c.valor_mensalidade,

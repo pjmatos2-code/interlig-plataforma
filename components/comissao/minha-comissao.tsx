@@ -5,6 +5,7 @@ import { proximoDegrau } from "@/lib/indicadores/comissao";
 import { aplicarLinkSgp } from "@/lib/sgp/links";
 import { formatarMoeda, formatarData } from "@/lib/format";
 import type { MinhaComissao } from "@/lib/comissao/minha";
+import { LancarConsulta } from "@/components/comissao/lancar-consulta";
 
 const MES_EXTENSO = [
   "janeiro", "fevereiro", "março", "abril", "maio", "junho",
@@ -279,6 +280,11 @@ export function PainelMinhaComissao({
                             </span>
                           ))}
                         </div>
+                        {p.pendencias.includes("Consulta não lançada") && (
+                          <div className="mt-1">
+                            <LancarConsulta contratoId={p.contratoId} />
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

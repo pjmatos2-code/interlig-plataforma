@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CalendarDays, Plus } from "lucide-react";
 import { exigirPerfil } from "@/lib/auth";
 import { resolverPeriodo } from "@/lib/datas";
+import { IndicadorComoConheceu } from "@/components/vendas/indicador-como-conheceu";
 import { listaVendedoras } from "@/lib/vendedoras/dados";
 import type { SetorAgente } from "@/lib/tipos";
 import { FiltroSetor } from "@/components/vendedoras/filtro-setor";
@@ -75,6 +76,7 @@ export default async function ResultadoPage({
       </div>
 
       <PainelResultado linhas={linhas} fotos={fotoPor} podeEditarFoto />
+      <IndicadorComoConheceu de={periodo.de} ate={periodo.ate} popId={searchParams.pop || null} />
     </>
   );
 }

@@ -48,6 +48,7 @@ type Bruto = ContratoIndicador & {
   id: string;
   sgp_contrato_id: string | null;
   origem_cadastro: string | null;
+  como_conheceu?: string | null;
   vendedor_id: string | null;
   pop_id: string | null;
   clientes: { nome: string | null } | null;
@@ -55,7 +56,7 @@ type Bruto = ContratoIndicador & {
 };
 
 const CAMPOS =
-  "id, sgp_contrato_id, data_venda, data_assinatura, data_ativacao, data_cancelamento, motivo_cancelamento, status, desistencia_em, assinatura_dispensada, valor_mensalidade, origem_cadastro, vendedor_id, pop_id, clientes(nome), planos(nome)";
+  "id, sgp_contrato_id, data_venda, data_assinatura, data_ativacao, data_cancelamento, motivo_cancelamento, status, desistencia_em, assinatura_dispensada, valor_mensalidade, origem_cadastro, como_conheceu, vendedor_id, pop_id, clientes(nome), planos(nome)";
 
 /**
  * Prefeitura e rede neutra não são vendas do time comercial (24/10/2026).
@@ -357,6 +358,21 @@ export async function montarDados(semana: Semana, anterior: DadosRelatorio | nul
       mix: distribuicao(vSemana, vMes, (c) => familiaPlano(c.planos?.nome)),
       origem: distribuicao(vSemana, vMes, (c) => ROTULO_ORIGEM[(c.origem_cadastro ?? "outro") as CategoriaOrigem] ?? "Outro"),
     },
+    comoConheceu: (() => {
+      // vale para vendas a partir de 01/01/2027; antes disso o campo não existia
+      const assinadas = vSemana.filter((c) => c.data_venda >= "2027-01-01" && c.data_assinatura);
+      if (!assinadas.length) return undefined;
+      const sem = new Map<string, number>();
+      for (const c of assinadas.filter((x) => !x.como_conheceu)) {
+        const n = nomeVendedor(c) ?? "sem vendedor";
+        sem.set(n, (sem.get(n) ?? 0) + 1);
+      }
+      return {
+        assinadas: assinadas.length,
+        preenchidas: assinadas.filter((x) => x.como_conheceu).length,
+        semRespostaPorVendedor: [...sem].sort((a, b) => b[1] - a[1]).map(([vendedor, vendas]) => ({ vendedor, vendas })),
+      };
+    })(),
     consulta: { vendasSemana: vSemana.length, semConsultaSemana: Math.min(tSemana.length, vSemana.length), semConsultaMes: Math.min(tMes.length, vMes.length) },
     assinatura: {
       pendentesSemana: pendSemana,

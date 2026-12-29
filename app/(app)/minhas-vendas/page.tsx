@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { templateLinkSgp } from "@/lib/sgp/links-server";
 import { CartaoAgenteComercial } from "@/components/agentes/cartao-agente-comercial";
 import { formatarData } from "@/lib/format";
+import { CartaoComoConheceu } from "@/components/vendas/cartao-como-conheceu";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // ação "Atualizar com SGP" (lote)
@@ -57,6 +58,7 @@ export default async function MinhasVendasPage({
           vendedorId={usuario.vendedor_id}
         />
       )}
+      <CartaoComoConheceu vendedorId={usuario.vendedor_id} de={periodo.de} ate={periodo.ate} />
       {usuario.vendedor_id && (
         <p className="mt-6 rounded-md border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
           Sua comissão, pendências e simulador ficam em{" "}

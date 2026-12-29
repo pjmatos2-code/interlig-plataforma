@@ -92,6 +92,12 @@ export type DadosRelatorio = {
     mix: LinhaDistribuicao[];
     origem: LinhaDistribuicao[];
   };
+  /** "Como conheceu a Interlig" nas vendas assinadas da semana (desde 01/01/2027; ausente nos relatórios antigos) */
+  comoConheceu?: {
+    assinadas: number;
+    preenchidas: number;
+    semRespostaPorVendedor: { vendedor: string; vendas: number }[];
+  };
   consulta: {
     vendasSemana: number;
     semConsultaSemana: number;

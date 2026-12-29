@@ -377,7 +377,9 @@ function TabelaContratos({ contratos, linkSgp }: { contratos: ContratoApurado[];
             // sem serviço ativo: diz o status real (suspenso/cancelado ≠ aguardando)
             const rotulo =
               c.situacao === "pendente_ativacao"
-                ? c.status === "suspenso"
+                ? c.status === "ativo" && c.pendencias.includes("Consulta não lançada")
+                  ? "Consulta não lançada"
+                  : c.status === "suspenso"
                   ? "Suspenso"
                   : c.status === "cancelado"
                     ? "Cancelado"
@@ -385,6 +387,7 @@ function TabelaContratos({ contratos, linkSgp }: { contratos: ContratoApurado[];
                 : s.rotulo;
             const obs = [
               ...(c.situacao === "aprovada" ? [] : c.pendencias),
+              ...(c.etiquetas ?? []),
               c.desistencia ? "cliente desistiu" : null,
               c.aprovacao ? `liberada: ${c.aprovacao.motivo}${c.aprovacao.aprovadoPor ? ` (${c.aprovacao.aprovadoPor})` : ""}` : null,
             ].filter(Boolean);

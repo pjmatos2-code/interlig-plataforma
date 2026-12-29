@@ -188,7 +188,25 @@ function assinatura(d: Dados, p: Parametros): ItemPlacar {
   };
 }
 
-function origem(): ItemPlacar {
+function origem(d: Dados, p: Parametros): ItemPlacar {
+  const k = d.comoConheceu;
+  if (k && k.assinadas > 0) {
+    const fr = k.preenchidas / k.assinadas;
+    return {
+      chave: "origem",
+      grupo: "comercial",
+      status: faixa(fr, p.origemOk, p.origemAtencao),
+      indicador: "Origem da venda",
+      subtitulo: "“Como conheceu a Interlig”, preenchido pela agente",
+      realizado: `${pct(fr)} das vendas assinadas da semana com a origem registrada (${num(k.preenchidas)} de ${num(k.assinadas)})`,
+      realizadoDetalhe: k.semRespostaPorVendedor.length
+        ? `Sem resposta por vendedor: ${lista(k.semRespostaPorVendedor.map((x) => `${x.vendedor} ${num(x.vendas)}`))}.`
+        : "Todas as vendas assinadas da semana com a origem registrada.",
+      meta: `${pct(p.origemOk)} das vendas assinadas`,
+      metaDetalhe: `${regua(p.origemOk, p.origemAtencao)} Com a origem registrada, sai qual canal traz mais clientes.`,
+      dono: DONOS.origem,
+    };
+  }
   return {
     chave: "origem",
     grupo: "comercial",
@@ -259,7 +277,7 @@ function esteira(d: Dados, p: Parametros): ItemPlacar {
 }
 
 export function montarPlacar(d: Dados, p: Parametros = PARAMETROS_PADRAO): ItemPlacar[] {
-  return [vendasDoMes(d, p), vendasDaSemana(d, p), consultaCredito(d, p), assinatura(d, p), origem(), base(d), esteira(d, p)];
+  return [vendasDoMes(d, p), vendasDaSemana(d, p), consultaCredito(d, p), assinatura(d, p), origem(d, p), base(d), esteira(d, p)];
 }
 
 export function contagemStatus(placar: ItemPlacar[]): Record<StatusPlacar, number> {

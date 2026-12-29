@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { exigirUsuario } from "@/lib/auth";
+import { pedeComoConheceu } from "@/lib/vendas/como-conheceu";
+import { CampoComoConheceu } from "@/components/vendas/campo-como-conheceu";
 import { carregarTicket } from "@/lib/crm/dados";
 import { templateLinkSgp } from "@/lib/sgp/links-server";
 import { aplicarLinkSgp } from "@/lib/sgp/links";
@@ -65,6 +67,14 @@ export default async function TicketPage({ params }: { params: { id: string } })
   });
 
   const supabase = criarClienteServidor();
+  // "Como conheceu a Interlig" (desde 01/01/2027): abre depois da assinatura
+  const { data: vendaContrato } = t.contrato_id
+    ? await supabase.from("contratos").select("id, data_venda, data_assinatura, como_conheceu").eq("id", t.contrato_id).maybeSingle()
+    : { data: null };
+  const comoConheceu =
+    vendaContrato && pedeComoConheceu(vendaContrato as { data_venda: string; data_assinatura: string | null })
+      ? { id: vendaContrato.id as string, valor: (vendaContrato.como_conheceu as string | null) ?? null }
+      : null;
   const [{ data: planos }, { data: motivos }, { data: vendedoras }] = await Promise.all([
     supabase
       .from("planos")
@@ -636,6 +646,12 @@ export default async function TicketPage({ params }: { params: { id: string } })
                         <Badge variant="amarelo">aguardando reconciliação</Badge>
                       )}
                     </p>
+                    {comoConheceu && (
+                      <div className="space-y-1 pt-1">
+                        <p className="text-muted-foreground">Como conheceu a Interlig:</p>
+                        <CampoComoConheceu contratoId={comoConheceu.id} valor={comoConheceu.valor} />
+                      </div>
+                    )}
                   </dl>
                 ) : (
                   <>
